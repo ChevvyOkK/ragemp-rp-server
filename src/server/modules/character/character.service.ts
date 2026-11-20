@@ -1,4 +1,9 @@
-import { NAME_PATTERN, type CharacterDraft, type CharacterErrorCode } from '../../../shared/character';
+import {
+  NAME_PATTERN,
+  type CharacterDraft,
+  type CharacterErrorCode,
+  type MoneyKind,
+} from '../../../shared/character';
 
 export interface Position {
   x: number;
@@ -29,6 +34,13 @@ export interface CharacterStore {
   findByAccount(accountId: number): Promise<Character | undefined>;
   create(character: NewCharacter): Promise<Character | 'name_taken' | 'already_has_character'>;
   saveState(characterId: number, state: CharacterState): Promise<void>;
+  /** Adds `amount` atomically in the database and returns the balances after the change. */
+  addMoney(characterId: number, kind: MoneyKind, amount: number): Promise<Balance>;
+}
+
+export interface Balance {
+  cash: number;
+  bank: number;
 }
 
 export type CreateResult = { ok: true; character: Character } | { ok: false; error: CharacterErrorCode };
@@ -36,6 +48,8 @@ export type CreateResult = { ok: true; character: Character } | { ok: false; err
 export const STARTING_CASH = 500;
 export const STARTING_BANK = 5000;
 export const FULL_HEALTH = 100;
+// Upper bound for one payment: a bug that computes an absurd amount fails instead of minting money.
+export const MAX_SINGLE_PAYMENT = 1000000;
 export const DEFAULT_SPAWN: Position = { x: -1037.7, y: -2738.0, z: 20.2, heading: 330 };
 
 export class CharacterService {
@@ -100,6 +114,19 @@ export class CharacterService {
     if (!character) return;
     this.online.delete(playerId);
     await this.store.saveState(character.id, state);
+  }
+
+  // Works for offline characters too. The online cache is refreshed only for display (HUD):
+  // the database stays the single source of truth for money.
+  async addMoney(characterId: number, kind: MoneyKind, amount: number): Promise<Balance> {
+    if (!Number.isSafeInteger(amount) || amount <= 0 || amount > MAX_SINGLE_PAYMENT) {
+      throw new Error(`Invalid payment amount: ${amount}`);
+    }
+    const balance = await this.store.addMoney(characterId, kind, amount);
+    for (const character of this.online.values()) {
+      if (character.id === characterId) Object.assign(character, balance);
+    }
+    return balance;
   }
 
   unload(playerId: number): void {

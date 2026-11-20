@@ -37,3 +37,6 @@ export interface CharacterDraft {
 }
 
 export type CharacterErrorCode = 'invalid_name' | 'name_taken' | 'already_has_character' | 'busy';
+
+export const MONEY_KINDS = ['cash', 'bank'] as const;
+export type MoneyKind = (typeof MONEY_KINDS)[number];

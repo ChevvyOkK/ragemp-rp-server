@@ -74,4 +74,20 @@ describe('CharacterRepository', () => {
 
     expect(await characters.findByAccount(created.accountId)).toMatchObject(state);
   });
+
+  it('loses no payment when many arrive at the same time (no lost update)', async () => {
+    const created = await characters.create(await newCharacter('earner'));
+    if (typeof created === 'string') throw new Error(created);
+
+    await Promise.all(Array.from({ length: 20 }, () => characters.addMoney(created.id, 'cash', 10)));
+
+    expect(await characters.findByAccount(created.accountId)).toMatchObject({ cash: 500 + 200, bank: 5000 });
+  });
+
+  it('returns the balances right after its own change', async () => {
+    const created = await characters.create(await newCharacter('saver'));
+    if (typeof created === 'string') throw new Error(created);
+
+    expect(await characters.addMoney(created.id, 'bank', 250)).toEqual({ cash: 500, bank: 5250 });
+  });
 });

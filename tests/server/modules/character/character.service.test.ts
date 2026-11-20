@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { CharacterDraft } from '../../../../src/shared/character';
+import type { CharacterDraft, MoneyKind } from '../../../../src/shared/character';
 import {
   CharacterService,
   DEFAULT_SPAWN,
   FULL_HEALTH,
+  MAX_SINGLE_PAYMENT,
   STARTING_BANK,
   STARTING_CASH,
   type Character,
@@ -38,6 +39,12 @@ class InMemoryCharacters implements CharacterStore {
 
   async saveState(id: number, state: CharacterState) {
     this.saved.push({ id, state });
+  }
+
+  async addMoney(id: number, kind: MoneyKind, amount: number) {
+    const row = this.rows.find((character) => character.id === id)!;
+    row[kind] += amount;
+    return { cash: row.cash, bank: row.bank };
   }
 }
 
@@ -157,6 +164,25 @@ describe('CharacterService', () => {
 
       await saving;
       expect(store.saved).toEqual([{ id: 1, state }]);
+    });
+  });
+
+  describe('addMoney', () => {
+    beforeEach(async () => {
+      await characters.create(1, 10, draft);
+    });
+
+    it('adds to the chosen balance and refreshes the online character for the HUD', async () => {
+      expect(await characters.addMoney(1, 'cash', 250)).toEqual({
+        cash: STARTING_CASH + 250,
+        bank: STARTING_BANK,
+      });
+      expect(characters.get(1)?.cash).toBe(STARTING_CASH + 250);
+    });
+
+    it.each([0, -100, 1.5, NaN, MAX_SINGLE_PAYMENT + 1])('refuses amount %s', async (amount) => {
+      await expect(characters.addMoney(1, 'bank', amount)).rejects.toThrow('Invalid payment amount');
+      expect(store.rows[0]!.bank).toBe(STARTING_BANK);
     });
   });
 });
