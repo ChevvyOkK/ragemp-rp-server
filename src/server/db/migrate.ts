@@ -1,10 +1,9 @@
 import path from 'path';
 import dotenv from 'dotenv';
-import { Migrator } from 'kysely';
 import { loadConfig } from '../core/config';
 import { createDb } from '../core/db';
 import { createLogger } from '../core/logger';
-import { migrations } from './migrations';
+import { createMigrator } from './migrator';
 
 const log = createLogger('migrate');
 
@@ -16,7 +15,7 @@ async function main(): Promise<void> {
 
   dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
   const db = createDb(loadConfig(process.env).db);
-  const migrator = new Migrator({ db, provider: { getMigrations: async () => migrations } });
+  const migrator = createMigrator(db);
 
   try {
     const { error, results } =

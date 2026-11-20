@@ -34,7 +34,15 @@ export interface CharactersTable {
   created_at: Generated<Date>;
 }
 
+export interface InventoryItemsTable {
+  character_id: number;
+  slot: number;
+  item_key: string;
+  quantity: number;
+}
+
 export interface Database {
   accounts: AccountsTable;
   characters: CharactersTable;
+  inventory_items: InventoryItemsTable;
 }
