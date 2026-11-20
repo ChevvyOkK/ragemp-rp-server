@@ -1,0 +1,8 @@
+/* The CEF layer covers the whole game screen, so the page itself must stay transparent. */
+html,
+body {
+  margin: 0;
+  background: transparent;
+  font-family: 'Segoe UI', Roboto, Arial, sans-serif;
+  user-select: none;
+}
