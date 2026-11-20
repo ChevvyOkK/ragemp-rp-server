@@ -1,3 +1,5 @@
+import { ClientToCef, type CefScreen } from '../shared/events';
+
 // One fullscreen transparent browser hosts every UI screen; package:// maps to client_packages/.
 const browser = mp.browsers.new('package://cef/index.html');
 
@@ -15,4 +17,13 @@ mp.events.add('browserDomReady', (loaded: BrowserMp) => {
 export function callCef(event: string, ...args: unknown[]): void {
   if (domReady) browser.call(event, ...args);
   else pending.push({ event, args });
+}
+
+// A screen that takes input needs the cursor and must not leak keystrokes into chat or the game.
+export function showScreen(screen: CefScreen): void {
+  const focused = screen !== 'none';
+  mp.gui.cursor.show(focused, focused);
+  mp.gui.chat.show(!focused);
+  mp.game.ui.displayRadar(!focused);
+  callCef(ClientToCef.Screen, screen);
 }
