@@ -1,14 +1,21 @@
 import path from 'path';
 import dotenv from 'dotenv';
+import type Redis from 'ioredis';
 import { sql } from 'kysely';
 import { loadConfig } from './core/config';
 import { createDb, type Db } from './core/db';
 import { createLogger, setLogLevel } from './core/logger';
-import { notify } from './core/notify';
 import { createRedis } from './core/redis';
-import type Redis from 'ioredis';
+import { RedisLoginAttempts } from './modules/auth/auth.attempts';
+import { registerAuthEvents } from './modules/auth/auth.events';
+import { createBcryptHasher } from './modules/auth/auth.password';
+import { AccountRepository } from './modules/auth/auth.repository';
+import { AuthService } from './modules/auth/auth.service';
 
 const log = createLogger('server');
+
+// ~100 ms per hash in pure JS: slow enough for offline brute force, fast enough for a login screen.
+const BCRYPT_ROUNDS = 10;
 
 // Keep players out until DB and Redis are connected and all handlers are registered.
 mp.events.delayInitialization = true;
@@ -31,9 +38,13 @@ async function bootstrap(): Promise<void> {
   await redis.connect();
   log.info('Redis connected');
 
-  mp.events.add('playerReady', (player) => {
-    notify(player, 'info', `Добро пожаловать, ${player.name}`);
-  });
+  // Composition root: every dependency is created here and passed in explicitly.
+  const auth = new AuthService(
+    new AccountRepository(db),
+    new RedisLoginAttempts(redis),
+    createBcryptHasher(BCRYPT_ROUNDS),
+  );
+  registerAuthEvents(auth);
 
   registerShutdown(db, redis);
 }
