@@ -11,6 +11,9 @@ import { registerAuthEvents } from './modules/auth/auth.events';
 import { createBcryptHasher } from './modules/auth/auth.password';
 import { AccountRepository } from './modules/auth/auth.repository';
 import { AuthService } from './modules/auth/auth.service';
+import { registerCharacterEvents } from './modules/character/character.events';
+import { CharacterRepository } from './modules/character/character.repository';
+import { CharacterService } from './modules/character/character.service';
 
 const log = createLogger('server');
 
@@ -44,16 +47,19 @@ async function bootstrap(): Promise<void> {
     new RedisLoginAttempts(redis),
     createBcryptHasher(BCRYPT_ROUNDS),
   );
-  registerAuthEvents(auth);
+  const characters = new CharacterService(new CharacterRepository(db));
+  const characterEvents = registerCharacterEvents(characters, auth);
+  registerAuthEvents(auth, characterEvents.onAuthenticated);
 
-  registerShutdown(db, redis);
+  registerShutdown(db, redis, characterEvents.saveAll);
 }
 
-function registerShutdown(db: Db, redis: Redis): void {
+function registerShutdown(db: Db, redis: Redis, saveCharacters: () => Promise<void>): void {
   mp.events.add('serverShutdown', async () => {
     // Must be set synchronously, before the first await, or the process exits mid-cleanup.
     mp.events.delayTermination = true;
     try {
+      await saveCharacters();
       await redis.quit();
       await db.destroy();
       log.info('Connections closed');

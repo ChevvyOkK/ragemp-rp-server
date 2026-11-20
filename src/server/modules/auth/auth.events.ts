@@ -3,12 +3,12 @@ import { ClientToServer, ServerToClient } from '../../../shared/events';
 import { notify } from '../../core/notify';
 import { onRemote } from '../../core/remote';
 import { str, type Checks } from '../../core/validation';
-import type { AuthResult, AuthService } from './auth.service';
+import type { AuthResult, AuthService, Session } from './auth.service';
 
-// Each unauthenticated player gets a dimension of their own: nobody streams them in and they
-// stream in nobody. This is what the server enforces; client-side freezing is only cosmetics.
-const AUTH_DIMENSION_OFFSET = 1000000;
-const SPAWN_POSITION = new mp.Vector3(-1037.7, -2738.0, 20.2);
+// Until their character spawns, each player gets a dimension of their own: nobody streams them in
+// and they stream in nobody. This is what the server enforces; client-side freezing is cosmetics.
+const PRIVATE_DIMENSION_OFFSET = 1000000;
+const LOGIN_POSITION = new mp.Vector3(-1037.7, -2738.0, 20.2);
 
 // Generous for a human pressing "Login", tight for a script.
 const AUTH_RATE_LIMIT = { limit: 5, windowMs: 10000 };
@@ -18,10 +18,14 @@ const credentialArgs: Checks<[login: string, password: string]> = [
   str(1, PASSWORD_MAX_BYTES),
 ];
 
-export function registerAuthEvents(auth: AuthService): void {
+// Called with a plain function, not mp.events.call: server event names can also be triggered by
+// clients through callRemote, so an internal "loggedIn" event would be callable by a cheater.
+export type OnAuthenticated = (player: PlayerMp, session: Session) => Promise<void>;
+
+export function registerAuthEvents(auth: AuthService, onAuthenticated: OnAuthenticated): void {
   mp.events.add('playerJoin', (player: PlayerMp) => {
-    player.spawn(SPAWN_POSITION);
-    player.dimension = AUTH_DIMENSION_OFFSET + player.id;
+    player.spawn(LOGIN_POSITION);
+    player.dimension = PRIVATE_DIMENSION_OFFSET + player.id;
     player.alpha = 0;
   });
 
@@ -38,7 +42,7 @@ export function registerAuthEvents(auth: AuthService): void {
     { args: credentialArgs, rateLimit: AUTH_RATE_LIMIT },
     async (player, login, password) => {
       const result = await auth.login(player.id, player.ip, { login, password });
-      applyResult(auth, player, result);
+      await applyResult(player, result);
     },
   );
 
@@ -47,26 +51,24 @@ export function registerAuthEvents(auth: AuthService): void {
     { args: credentialArgs, rateLimit: AUTH_RATE_LIMIT },
     async (player, login, password) => {
       const result = await auth.register(player.id, { login, password });
-      applyResult(auth, player, result);
+      await applyResult(player, result);
     },
   );
-}
 
-function applyResult(auth: AuthService, player: PlayerMp, result: AuthResult): void {
-  // The player may have quit while we were awaiting bcrypt/DB; playerQuit already ran by then,
-  // so a fresh session would block the account as "online" forever.
-  if (!mp.players.exists(player)) {
-    auth.logout(player.id);
-    return;
+  async function applyResult(player: PlayerMp, result: AuthResult): Promise<void> {
+    // The player may have quit while we were awaiting bcrypt/DB; playerQuit already ran by then,
+    // so a fresh session would block the account as "online" forever.
+    if (!mp.players.exists(player)) {
+      auth.logout(player.id);
+      return;
+    }
+
+    if (!result.ok) {
+      player.call(ServerToClient.AuthError, [result.error, result.retryAfterSec ?? 0]);
+      return;
+    }
+
+    notify(player, 'success', `Вы вошли как ${result.session.login}`);
+    await onAuthenticated(player, result.session);
   }
-
-  if (!result.ok) {
-    player.call(ServerToClient.AuthError, [result.error, result.retryAfterSec ?? 0]);
-    return;
-  }
-
-  player.dimension = 0;
-  player.alpha = 255;
-  player.call(ServerToClient.AuthSuccess);
-  notify(player, 'success', `Вы вошли как ${result.session.login}`);
 }
