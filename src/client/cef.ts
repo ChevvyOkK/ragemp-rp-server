@@ -19,8 +19,15 @@ export function callCef(event: string, ...args: unknown[]): void {
   else pending.push({ event, args });
 }
 
+let currentScreen: CefScreen = 'none';
+
+export function getScreen(): CefScreen {
+  return currentScreen;
+}
+
 // A screen that takes input needs the cursor and must not leak keystrokes into chat or the game.
 export function showScreen(screen: CefScreen): void {
+  currentScreen = screen;
   const focused = screen !== 'none';
   mp.gui.cursor.show(focused, focused);
   mp.gui.chat.show(!focused);
