@@ -11,6 +11,30 @@ export interface AccountsTable {
   last_login_at: Date | null;
 }
 
+export interface CharactersTable {
+  id: Generated<number>;
+  account_id: number;
+  first_name: string;
+  last_name: string;
+  gender: 'male' | 'female';
+  father: number;
+  mother: number;
+  similarity: number;
+  skin_tone: number;
+  hair: number;
+  hair_color: number;
+  eye_color: number;
+  pos_x: number;
+  pos_y: number;
+  pos_z: number;
+  heading: number;
+  health: number;
+  cash: number;
+  bank: number;
+  created_at: Generated<Date>;
+}
+
 export interface Database {
   accounts: AccountsTable;
+  characters: CharactersTable;
 }

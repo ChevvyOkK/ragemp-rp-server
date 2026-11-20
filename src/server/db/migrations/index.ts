@@ -1,9 +1,11 @@
 import type { Migration } from 'kysely';
 import { accountsMigration } from './2026-11-21-01-accounts';
+import { charactersMigration } from './2026-11-21-02-characters';
 
 // Explicit registry instead of Kysely's FileMigrationProvider: no dynamic import() of file paths,
 // so it behaves the same under tsx, in a bundle and with Windows paths.
 // Kysely applies migrations in key order, so keys are prefixed with a sortable date.
 export const migrations: Record<string, Migration> = {
   '2026-11-21-01-accounts': accountsMigration,
+  '2026-11-21-02-characters': charactersMigration,
 };
