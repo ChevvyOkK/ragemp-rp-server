@@ -17,6 +17,8 @@ import { CharacterService } from './modules/character/character.service';
 import { registerInventoryEvents } from './modules/inventory/inventory.events';
 import { InventoryRepository } from './modules/inventory/inventory.repository';
 import { InventoryService } from './modules/inventory/inventory.service';
+import { registerJobEvents } from './modules/jobs/jobs.events';
+import { CourierService } from './modules/jobs/jobs.service';
 
 const log = createLogger('server');
 
@@ -54,6 +56,7 @@ async function bootstrap(): Promise<void> {
   const inventory = new InventoryService(new InventoryRepository(db));
   const characterEvents = registerCharacterEvents(characters, auth, inventory);
   registerInventoryEvents(inventory, characters);
+  registerJobEvents(new CourierService(characters), characters);
   registerAuthEvents(auth, characterEvents.onAuthenticated);
 
   registerShutdown(db, redis, characterEvents.saveAll);

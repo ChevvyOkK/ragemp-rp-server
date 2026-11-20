@@ -11,6 +11,8 @@ export const ServerToClient = {
   CharacterSpawned: 'client:character:spawned',
   MoneyChanged: 'client:money',
   Inventory: 'client:inventory',
+  JobPoint: 'client:job:point',
+  JobFinished: 'client:job:finished',
 } as const;
 
 // Untrusted input: the server validates every argument of these (see core/remote.ts).
@@ -23,6 +25,9 @@ export const ClientToServer = {
   InventoryUse: 'server:inventory:use',
   InventoryDrop: 'server:inventory:drop',
   InventoryGive: 'server:inventory:give',
+  JobTake: 'server:job:take',
+  JobArrived: 'server:job:arrived',
+  JobCancel: 'server:job:cancel',
 } as const;
 
 export const ClientToCef = {
