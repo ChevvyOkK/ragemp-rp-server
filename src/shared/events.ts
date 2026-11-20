@@ -10,6 +10,7 @@ export const ServerToClient = {
   CharacterError: 'client:character:error',
   CharacterSpawned: 'client:character:spawned',
   MoneyChanged: 'client:money',
+  Inventory: 'client:inventory',
 } as const;
 
 // Untrusted input: the server validates every argument of these (see core/remote.ts).
@@ -18,6 +19,10 @@ export const ClientToServer = {
   AuthRegister: 'server:auth:register',
   CharacterGender: 'server:character:gender',
   CharacterCreate: 'server:character:create',
+  InventoryOpen: 'server:inventory:open',
+  InventoryUse: 'server:inventory:use',
+  InventoryDrop: 'server:inventory:drop',
+  InventoryGive: 'server:inventory:give',
 } as const;
 
 export const ClientToCef = {
@@ -26,6 +31,7 @@ export const ClientToCef = {
   AuthError: 'cef:auth:error',
   CharacterError: 'cef:character:error',
   Money: 'cef:money',
+  Inventory: 'cef:inventory',
 } as const;
 
 export const CefToClient = {
@@ -34,9 +40,13 @@ export const CefToClient = {
   CharacterPreview: 'client:ui:character:preview',
   CharacterGender: 'client:ui:character:gender',
   CharacterCreate: 'client:ui:character:create',
+  InventoryUse: 'client:ui:inventory:use',
+  InventoryDrop: 'client:ui:inventory:drop',
+  InventoryGive: 'client:ui:inventory:give',
+  InventoryClose: 'client:ui:inventory:close',
 } as const;
 
-export type CefScreen = 'none' | 'auth' | 'creator';
+export type CefScreen = 'none' | 'auth' | 'creator' | 'inventory';
 
 export type NotificationKind = 'info' | 'success' | 'error';
 

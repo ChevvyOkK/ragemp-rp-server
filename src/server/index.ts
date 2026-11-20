@@ -14,6 +14,9 @@ import { AuthService } from './modules/auth/auth.service';
 import { registerCharacterEvents } from './modules/character/character.events';
 import { CharacterRepository } from './modules/character/character.repository';
 import { CharacterService } from './modules/character/character.service';
+import { registerInventoryEvents } from './modules/inventory/inventory.events';
+import { InventoryRepository } from './modules/inventory/inventory.repository';
+import { InventoryService } from './modules/inventory/inventory.service';
 
 const log = createLogger('server');
 
@@ -48,7 +51,9 @@ async function bootstrap(): Promise<void> {
     createBcryptHasher(BCRYPT_ROUNDS),
   );
   const characters = new CharacterService(new CharacterRepository(db));
-  const characterEvents = registerCharacterEvents(characters, auth);
+  const inventory = new InventoryService(new InventoryRepository(db));
+  const characterEvents = registerCharacterEvents(characters, auth, inventory);
+  registerInventoryEvents(inventory, characters);
   registerAuthEvents(auth, characterEvents.onAuthenticated);
 
   registerShutdown(db, redis, characterEvents.saveAll);

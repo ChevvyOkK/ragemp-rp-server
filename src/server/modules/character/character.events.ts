@@ -10,6 +10,7 @@ import { createLogger } from '../../core/logger';
 import { onRemote, reportSuspicious } from '../../core/remote';
 import { int, obj, oneOf, parseJson, str } from '../../core/validation';
 import type { AuthService, Session } from '../auth/auth.service';
+import type { InventoryService } from '../inventory/inventory.service';
 import {
   DEFAULT_SPAWN,
   FULL_HEALTH,
@@ -41,7 +42,11 @@ const draftCheck = obj<CharacterDraft>({
   }),
 });
 
-export function registerCharacterEvents(characters: CharacterService, auth: AuthService) {
+export function registerCharacterEvents(
+  characters: CharacterService,
+  auth: AuthService,
+  inventory: InventoryService,
+) {
   // Logged in, but no character yet: the only state in which the creator events are allowed.
   const isInCreator = (player: PlayerMp): boolean =>
     auth.getSession(player.id) !== undefined && characters.get(player.id) === undefined;
@@ -79,6 +84,10 @@ export function registerCharacterEvents(characters: CharacterService, auth: Auth
         return;
       }
       spawn(player, result.character);
+      // The kit is a bonus: if granting it fails, the character still exists and can play.
+      await inventory.grantStartingKit(result.character.id).catch((err: unknown) => {
+        log.error(`Failed to grant starting kit to character ${result.character.id}`, err);
+      });
     },
   );
 
