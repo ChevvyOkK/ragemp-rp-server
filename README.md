@@ -4,13 +4,17 @@
 
 > Черновик. Полное описание систем, схемы архитектуры и БД появятся по мере готовности фаз.
 
+## Системы
+
+- **Auth:** регистрация и вход через CEF, bcrypt, лимит неудачных попыток в Redis, один онлайн на аккаунт. До входа игрок заморожен и находится в собственном dimension. Векторы атак и защита от них описаны в [docs/security.md](docs/security.md).
+
 ## Стек
 
 - **Сервер:** TypeScript, бандл esbuild → `server-files/packages/core/index.js`
 - **Клиент:** TypeScript, бандл esbuild → `server-files/client_packages/index.js`
 - **UI (CEF):** Vue 3 + Vite → `server-files/client_packages/cef/`
 - **БД:** MariaDB + [Kysely](https://kysely.dev) (SQL-билдер, без ORM) + миграции Kysely
-- **Redis:** ioredis
+- **Redis:** хранит счётчики неудачных входов, потому что им нужно переживать переподключение и рестарт и истекать по TTL; rate limit событий живёт в памяти процесса (`Map`), так как он локален для соединения и проверяется на каждом событии
 - **Качество:** ESLint, Prettier, Vitest, GitHub Actions
 
 ## Версия Node.js
