@@ -1,9 +1,10 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
-// Separate from vite.config.ts, which is rooted at src/cef for the UI build.
+// Unit tests: no database, no Redis. Separate from vite.config.ts, which is rooted at src/cef.
 export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
+    exclude: [...configDefaults.exclude, 'tests/integration/**'],
     environment: 'node',
   },
 });

@@ -12,6 +12,7 @@ services:
       - '127.0.0.1:${DB_PORT}:3306'
     volumes:
       - mariadb-data:/var/lib/mysql
+      - ./docker/mariadb:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
       interval: 5s
