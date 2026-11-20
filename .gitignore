@@ -1,0 +1,7 @@
+node_modules/
+.env
+*.log
+coverage/
+
+# RAGE MP server binaries are downloaded separately (see README); build output also lands here.
+/server-files/

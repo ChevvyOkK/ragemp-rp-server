@@ -1,0 +1,53 @@
+{
+  "name": "ragemp-rp-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "RAGE MP roleplay server: Node.js + TypeScript, MariaDB (Kysely), Redis, Vue 3 CEF",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "npm run build:scripts && npm run build:cef",
+    "build:scripts": "node scripts/build.mjs",
+    "build:cef": "vite build",
+    "dev:cef": "vite",
+    "typecheck": "tsc -p tsconfig.server.json && tsc -p tsconfig.client.json && vue-tsc -p tsconfig.cef.json",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "migrate": "tsx src/server/db/migrate.ts up",
+    "migrate:down": "tsx src/server/db/migrate.ts down",
+    "server": "node scripts/start-server.mjs"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "dotenv": "^17.2.3",
+    "ioredis": "^5.11.1",
+    "kysely": "0.27.6",
+    "mysql2": "3.14.4",
+    "vue": "^3.5.25"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "@ragempcommunity/types-client": "2.1.9",
+    "@ragempcommunity/types-server": "2.1.9",
+    "@types/node": "^22.19.0",
+    "@vitejs/plugin-vue": "^6.0.2",
+    "esbuild": "^0.27.0",
+    "eslint": "^9.39.1",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-n": "^17.23.1",
+    "eslint-plugin-vue": "^10.6.2",
+    "globals": "^16.5.0",
+    "prettier": "^3.6.2",
+    "tsx": "^4.20.6",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.48.0",
+    "vite": "^7.2.4",
+    "vitest": "^4.0.14",
+    "vue-tsc": "^3.1.5"
+  }
+}
