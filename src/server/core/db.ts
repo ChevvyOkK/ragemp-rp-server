@@ -27,7 +27,11 @@ export function createDb(config: DbConfig): Db {
   return new Kysely<Database>({ dialect: new MysqlDialect({ pool: pool as unknown as MysqlPool }) });
 }
 
-// MariaDB error 1062: an INSERT violated a UNIQUE index.
-export function isDuplicateKeyError(err: unknown): boolean {
-  return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'ER_DUP_ENTRY';
+// MariaDB error 1062: an INSERT violated a UNIQUE index. Pass `index` when a table has several.
+export function isDuplicateKeyError(err: unknown, index?: string): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const { code, sqlMessage } = err as { code?: unknown; sqlMessage?: unknown };
+  if (code !== 'ER_DUP_ENTRY') return false;
+  // The message ends with the index name: "Duplicate entry '...' for key 'characters_name_unique'".
+  return index === undefined || (typeof sqlMessage === 'string' && sqlMessage.endsWith(`${index}'`));
 }
