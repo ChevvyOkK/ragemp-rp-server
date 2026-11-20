@@ -32,7 +32,8 @@ onClientEvent(ClientToCef.Notify, (notification: Notification) => {
 <style scoped>
 .toasts {
   position: fixed;
-  top: 24px;
+  /* Below the money HUD. */
+  top: 96px;
   right: 24px;
   display: flex;
   flex-direction: column;

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onUnmounted, ref } from 'vue';
+import { ref } from 'vue';
 import {
   LOGIN_MAX_LENGTH,
   LOGIN_MIN_LENGTH,
@@ -11,18 +11,18 @@ import {
 import { CefToClient, ClientToCef } from '../../shared/events';
 import { authErrorText, type AuthFormError } from '../auth-errors';
 import { callClient, onClientEvent } from '../bridge';
+import { usePendingRequest } from '../use-pending-request';
 
 type Mode = 'login' | 'register';
-
-const RESPONSE_TIMEOUT_MS = 10000;
 
 const mode = ref<Mode>('login');
 const login = ref('');
 const password = ref('');
 const passwordRepeat = ref('');
 const error = ref('');
-const pending = ref(false);
-let responseTimer: ReturnType<typeof setTimeout> | undefined;
+const { pending, start, finish } = usePendingRequest(() => {
+  error.value = authErrorText('no_response');
+});
 
 // Same rules as the server, checked here only to save a round trip. The server enforces them.
 function findFormError(): AuthFormError | null {
@@ -53,20 +53,12 @@ function submit(): void {
   }
 
   error.value = '';
-  pending.value = true;
-  // The server silently drops malformed or rate-limited requests, so the form must not wait forever.
-  responseTimer = setTimeout(() => showError('no_response'), RESPONSE_TIMEOUT_MS);
+  start();
   callClient(
     mode.value === 'login' ? CefToClient.AuthLogin : CefToClient.AuthRegister,
     login.value,
     password.value,
   );
-}
-
-function showError(code: AuthFormError, retryAfterSec = 0): void {
-  clearTimeout(responseTimer);
-  pending.value = false;
-  error.value = authErrorText(code, retryAfterSec);
 }
 
 function switchMode(next: Mode): void {
@@ -77,10 +69,9 @@ function switchMode(next: Mode): void {
 }
 
 onClientEvent(ClientToCef.AuthError, (code: AuthErrorCode, retryAfterSec: number) => {
-  showError(code, retryAfterSec);
+  finish();
+  error.value = authErrorText(code, retryAfterSec);
 });
-
-onUnmounted(() => clearTimeout(responseTimer));
 </script>
 
 <template>

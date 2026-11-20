@@ -1,5 +1,6 @@
 import { ClientToCef, ServerToClient, type Notification } from '../shared/events';
 import './auth';
+import './character';
 import { callCef } from './cef';
 
 mp.events.add(ServerToClient.Notify, (notification: Notification) => {
