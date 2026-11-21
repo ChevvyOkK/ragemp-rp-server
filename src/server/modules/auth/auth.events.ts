@@ -64,7 +64,14 @@ export function registerAuthEvents(auth: AuthService, onAuthenticated: OnAuthent
     }
 
     if (!result.ok) {
-      player.call(ServerToClient.AuthError, [result.error, result.retryAfterSec ?? 0]);
+      const { ban } = result;
+      player.call(ServerToClient.AuthError, [
+        result.error,
+        result.retryAfterSec ?? 0,
+        ban?.reason ?? '',
+        // Empty string = no expiry (permanent ban).
+        ban?.expiresAt?.toISOString() ?? '',
+      ]);
       return;
     }
 

@@ -4,12 +4,14 @@ import {
   AuthService,
   type AccountRecord,
   type AccountStore,
+  type ActiveBan,
   type LoginAttempts,
 } from '../../../../src/server/modules/auth/auth.service';
 
 // Mirrors the case-insensitive UNIQUE index on accounts.login.
 class InMemoryAccounts implements AccountStore {
-  private readonly rows: AccountRecord[] = [];
+  readonly rows: AccountRecord[] = [];
+  readonly bans = new Map<number, ActiveBan>();
 
   async findByLogin(login: string) {
     return this.rows.find((row) => row.login.toLowerCase() === login.toLowerCase());
@@ -18,11 +20,15 @@ class InMemoryAccounts implements AccountStore {
   async create(login: string, passwordHash: string) {
     if (await this.findByLogin(login)) return null;
     const id = this.rows.length + 1;
-    this.rows.push({ id, login, passwordHash });
+    this.rows.push({ id, login, passwordHash, adminLevel: 0 });
     return id;
   }
 
   async touchLastLogin() {}
+
+  async findActiveBan(accountId: number) {
+    return this.bans.get(accountId);
+  }
 }
 
 class FakeAttempts implements LoginAttempts {
@@ -66,8 +72,8 @@ describe('AuthService', () => {
     it('creates an account and opens a session', async () => {
       const result = await auth.register(1, { login: 'Player_One', password: PASSWORD });
 
-      expect(result).toEqual({ ok: true, session: { accountId: 1, login: 'Player_One' } });
-      expect(auth.getSession(1)).toEqual({ accountId: 1, login: 'Player_One' });
+      expect(result).toEqual({ ok: true, session: { accountId: 1, login: 'Player_One', adminLevel: 0 } });
+      expect(auth.getSession(1)).toEqual({ accountId: 1, login: 'Player_One', adminLevel: 0 });
     });
 
     it('stores a hash, never the password itself', async () => {
@@ -113,7 +119,7 @@ describe('AuthService', () => {
 
     it('opens a session with the stored login spelling', async () => {
       const result = await auth.login(2, IP, { login: 'player_one', password: PASSWORD });
-      expect(result).toEqual({ ok: true, session: { accountId: 1, login: 'Player_One' } });
+      expect(result).toEqual({ ok: true, session: { accountId: 1, login: 'Player_One', adminLevel: 0 } });
     });
 
     it('gives the same error for a wrong password and an unknown login', async () => {
@@ -160,6 +166,32 @@ describe('AuthService', () => {
       await auth.login(2, IP, { login: 'Player_One', password: PASSWORD });
       auth.logout(2);
       expect((await auth.login(3, IP, { login: 'Player_One', password: PASSWORD })).ok).toBe(true);
+    });
+
+    it('carries the admin level from the database into the session', async () => {
+      accounts.rows[0]!.adminLevel = 3;
+      await auth.login(2, IP, { login: 'Player_One', password: PASSWORD });
+      expect(auth.getSession(2)?.adminLevel).toBe(3);
+    });
+
+    it('refuses a banned account and tells why and until when', async () => {
+      const ban = { reason: 'cheating', expiresAt: new Date('2030-01-01T00:00:00Z') };
+      accounts.bans.set(1, ban);
+
+      expect(await auth.login(2, IP, { login: 'Player_One', password: PASSWORD })).toEqual({
+        ok: false,
+        error: 'banned',
+        ban,
+      });
+      expect(auth.getSession(2)).toBeUndefined();
+    });
+
+    it('reveals a ban only to someone who knows the password', async () => {
+      accounts.bans.set(1, { reason: 'cheating', expiresAt: null });
+      expect(await auth.login(2, IP, { login: 'Player_One', password: 'wrong-password' })).toEqual({
+        ok: false,
+        error: 'wrong_credentials',
+      });
     });
   });
 

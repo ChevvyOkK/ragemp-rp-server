@@ -23,6 +23,9 @@ mp.events.add(CefToClient.AuthRegister, (login: string, password: string) => {
   mp.events.callRemote(ClientToServer.AuthRegister, login, password);
 });
 
-mp.events.add(ServerToClient.AuthError, (code: string, retryAfterSec: number) => {
-  callCef(ClientToCef.AuthError, code, retryAfterSec);
-});
+mp.events.add(
+  ServerToClient.AuthError,
+  (code: string, retryAfterSec: number, banReason: string, banUntil: string) => {
+    callCef(ClientToCef.AuthError, code, retryAfterSec, banReason, banUntil);
+  },
+);

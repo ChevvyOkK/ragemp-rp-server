@@ -68,10 +68,13 @@ function switchMode(next: Mode): void {
   passwordRepeat.value = '';
 }
 
-onClientEvent(ClientToCef.AuthError, (code: AuthErrorCode, retryAfterSec: number) => {
-  finish();
-  error.value = authErrorText(code, retryAfterSec);
-});
+onClientEvent(
+  ClientToCef.AuthError,
+  (code: AuthErrorCode, retryAfterSec: number, banReason: string, banUntil: string) => {
+    finish();
+    error.value = authErrorText(code, { retryAfterSec, banReason, banUntil });
+  },
+);
 </script>
 
 <template>

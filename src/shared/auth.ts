@@ -16,4 +16,5 @@ export type AuthErrorCode =
   | 'too_many_attempts'
   | 'already_online'
   | 'already_authenticated'
-  | 'busy';
+  | 'busy'
+  | 'banned';

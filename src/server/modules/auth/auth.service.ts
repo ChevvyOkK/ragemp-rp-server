@@ -12,6 +12,13 @@ export interface AccountRecord {
   id: number;
   login: string;
   passwordHash: string;
+  adminLevel: number;
+}
+
+export interface ActiveBan {
+  reason: string;
+  /** null = permanent. */
+  expiresAt: Date | null;
 }
 
 // Implemented by AccountRepository; tests pass an in-memory version.
@@ -20,6 +27,7 @@ export interface AccountStore {
   /** Returns null when the login is already taken. */
   create(login: string, passwordHash: string): Promise<number | null>;
   touchLastLogin(id: number): Promise<void>;
+  findActiveBan(accountId: number): Promise<ActiveBan | undefined>;
 }
 
 // Implemented by RedisLoginAttempts.
@@ -33,10 +41,14 @@ export interface LoginAttempts {
 export interface Session {
   accountId: number;
   login: string;
+  // Read once at login: admin rights are checked on every command without a database round trip.
+  // A level change takes effect on the next login.
+  adminLevel: number;
 }
 
 export type AuthResult =
-  { ok: true; session: Session } | { ok: false; error: AuthErrorCode; retryAfterSec?: number };
+  | { ok: true; session: Session }
+  | { ok: false; error: AuthErrorCode; retryAfterSec?: number; ban?: ActiveBan };
 
 export interface Credentials {
   login: string;
@@ -71,7 +83,7 @@ export class AuthService {
       const accountId = await this.accounts.create(login, await this.passwords.hash(password));
       if (accountId === null) return fail('login_taken');
 
-      return this.startSession(playerId, { accountId, login });
+      return this.startSession(playerId, { accountId, login, adminLevel: 0 });
     });
   }
 
@@ -95,7 +107,17 @@ export class AuthService {
       }
 
       await this.attempts.reset(login);
-      const result = this.startSession(playerId, { accountId: account.id, login: account.login });
+
+      // Checked only after the password: a ban (and its reason) is shown to the account owner, not to
+      // anyone who types the login.
+      const ban = await this.accounts.findActiveBan(account.id);
+      if (ban) return { ok: false, error: 'banned', ban };
+
+      const result = this.startSession(playerId, {
+        accountId: account.id,
+        login: account.login,
+        adminLevel: account.adminLevel,
+      });
       if (result.ok) await this.accounts.touchLastLogin(account.id);
       return result;
     });
