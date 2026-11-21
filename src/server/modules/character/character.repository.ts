@@ -1,6 +1,6 @@
-import type { Selectable } from 'kysely';
+import type { Selectable, Transaction } from 'kysely';
 import { isDuplicateKeyError, type Db } from '../../core/db';
-import type { CharactersTable } from '../../db/schema';
+import type { CharactersTable, Database } from '../../db/schema';
 import type { MoneyKind } from '../../../shared/character';
 import type { Balance, Character, CharacterState, CharacterStore, NewCharacter } from './character.service';
 
@@ -53,24 +53,7 @@ export class CharacterRepository implements CharacterStore {
   }
 
   addMoney(characterId: number, kind: MoneyKind, amount: number): Promise<Balance> {
-    return this.db.transaction().execute(async (trx) => {
-      // Relative update: the database adds to whatever the balance is at this moment. Reading the
-      // balance into JS, adding and writing it back would lose one of two concurrent payments.
-      // The UPDATE also locks the row until commit, so the SELECT below returns our own result.
-      await trx
-        .updateTable('characters')
-        .set((eb) =>
-          kind === 'cash' ? { cash: eb('cash', '+', amount) } : { bank: eb('bank', '+', amount) },
-        )
-        .where('id', '=', characterId)
-        .executeTakeFirstOrThrow();
-
-      return trx
-        .selectFrom('characters')
-        .select(['cash', 'bank'])
-        .where('id', '=', characterId)
-        .executeTakeFirstOrThrow();
-    });
+    return this.db.transaction().execute((trx) => creditMoney(trx, characterId, kind, amount));
   }
 
   async saveState(characterId: number, { position, health }: CharacterState): Promise<void> {
@@ -86,6 +69,32 @@ export class CharacterRepository implements CharacterStore {
       .where('id', '=', characterId)
       .execute();
   }
+}
+
+/**
+ * The one place that changes a balance. Must run inside a transaction (the caller's), so other
+ * writes, such as an admin audit record, can commit or roll back together with it.
+ */
+export async function creditMoney(
+  trx: Transaction<Database>,
+  characterId: number,
+  kind: MoneyKind,
+  amount: number,
+): Promise<Balance> {
+  // Relative update: the database adds to whatever the balance is at this moment. Reading the
+  // balance into JS, adding and writing it back would lose one of two concurrent payments.
+  // The UPDATE also locks the row until commit, so the SELECT below returns our own result.
+  await trx
+    .updateTable('characters')
+    .set((eb) => (kind === 'cash' ? { cash: eb('cash', '+', amount) } : { bank: eb('bank', '+', amount) }))
+    .where('id', '=', characterId)
+    .executeTakeFirstOrThrow();
+
+  return trx
+    .selectFrom('characters')
+    .select(['cash', 'bank'])
+    .where('id', '=', characterId)
+    .executeTakeFirstOrThrow();
 }
 
 function toCharacter(row: Selectable<CharactersTable>): Character {

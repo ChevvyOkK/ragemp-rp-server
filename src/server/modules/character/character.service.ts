@@ -50,6 +50,10 @@ export const STARTING_BANK = 5000;
 export const FULL_HEALTH = 100;
 // Upper bound for one payment: a bug that computes an absurd amount fails instead of minting money.
 export const MAX_SINGLE_PAYMENT = 1000000;
+export function isValidPayment(amount: number): boolean {
+  return Number.isSafeInteger(amount) && amount > 0 && amount <= MAX_SINGLE_PAYMENT;
+}
+
 export const DEFAULT_SPAWN: Position = { x: -1037.7, y: -2738.0, z: 20.2, heading: 330 };
 
 export class CharacterService {
@@ -119,14 +123,17 @@ export class CharacterService {
   // Works for offline characters too. The online cache is refreshed only for display (HUD):
   // the database stays the single source of truth for money.
   async addMoney(characterId: number, kind: MoneyKind, amount: number): Promise<Balance> {
-    if (!Number.isSafeInteger(amount) || amount <= 0 || amount > MAX_SINGLE_PAYMENT) {
-      throw new Error(`Invalid payment amount: ${amount}`);
-    }
+    if (!isValidPayment(amount)) throw new Error(`Invalid payment amount: ${amount}`);
     const balance = await this.store.addMoney(characterId, kind, amount);
+    this.applyBalance(characterId, balance);
+    return balance;
+  }
+
+  /** Refreshes the cached balance of an online character after a change made elsewhere. */
+  applyBalance(characterId: number, balance: Balance): void {
     for (const character of this.online.values()) {
       if (character.id === characterId) Object.assign(character, balance);
     }
-    return balance;
   }
 
   unload(playerId: number): void {

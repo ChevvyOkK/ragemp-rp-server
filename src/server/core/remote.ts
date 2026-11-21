@@ -20,6 +20,13 @@ export function reportSuspicious(player: PlayerMp, event: string, reason: string
   log.warn(`Suspicious ${event} from ${describePlayer(player)}: ${reason}`, details);
 }
 
+// Per-player limiter whose counters are dropped when the player leaves (see playerQuit below).
+export function createPlayerLimiter(rule: RateLimit): RateLimiter {
+  const limiter = new RateLimiter(rule);
+  limiters.push(limiter);
+  return limiter;
+}
+
 // The only way modules subscribe to client -> server events: every handler gets a rate limit and
 // argument validation, so forgetting either is impossible.
 export function onRemote<T extends unknown[]>(
@@ -27,8 +34,7 @@ export function onRemote<T extends unknown[]>(
   options: RemoteOptions<T>,
   handler: (player: PlayerMp, ...args: T) => Promise<void> | void,
 ): void {
-  const limiter = new RateLimiter(options.rateLimit);
-  limiters.push(limiter);
+  const limiter = createPlayerLimiter(options.rateLimit);
 
   mp.events.add(event, async (player: PlayerMp, ...args: unknown[]) => {
     if (!limiter.tryConsume(player.id)) {
