@@ -9,6 +9,7 @@ export interface AccountsTable {
   password_hash: string;
   created_at: Generated<Date>;
   last_login_at: Date | null;
+  admin_level: Generated<number>;
 }
 
 export interface CharactersTable {
@@ -41,8 +42,29 @@ export interface InventoryItemsTable {
   quantity: number;
 }
 
+export interface BansTable {
+  id: Generated<number>;
+  account_id: number;
+  admin_account_id: number | null;
+  reason: string;
+  created_at: Generated<Date>;
+  expires_at: Date | null;
+}
+
+export interface AdminAuditTable {
+  id: Generated<number>;
+  admin_account_id: number;
+  action: string;
+  target_account_id: number | null;
+  /** JSON text. */
+  details: string;
+  created_at: Generated<Date>;
+}
+
 export interface Database {
   accounts: AccountsTable;
   characters: CharactersTable;
   inventory_items: InventoryItemsTable;
+  bans: BansTable;
+  admin_audit: AdminAuditTable;
 }
