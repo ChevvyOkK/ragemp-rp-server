@@ -1,0 +1,131 @@
+import type { MoneyKind } from '../../../shared/character';
+import type { Session } from '../auth/auth.service';
+import { isValidPayment, type Balance } from '../character/character.service';
+
+// Minimum admin level per command. Levels live in accounts.admin_level.
+export const COMMAND_LEVELS = { tp: 1, kick: 1, veh: 2, ban: 2, givemoney: 3 } as const;
+export type AdminCommand = keyof typeof COMMAND_LEVELS;
+
+export interface AuditEntry {
+  adminAccountId: number;
+  action: AdminCommand;
+  targetAccountId: number | null;
+  details: Record<string, unknown>;
+}
+
+export interface NewBan {
+  accountId: number;
+  reason: string;
+  /** null = permanent. */
+  expiresAt: Date | null;
+}
+
+// Implemented by AdminRepository. Methods that change data write their audit entry in the same
+// transaction: either both the change and its audit record exist, or neither does.
+export interface AdminStore {
+  audit(entry: AuditEntry): Promise<void>;
+  giveMoney(entry: AuditEntry, characterId: number, kind: MoneyKind, amount: number): Promise<Balance>;
+  ban(entry: AuditEntry, ban: NewBan): Promise<void>;
+}
+
+// Implemented by CharacterService.
+export interface BalanceCache {
+  applyBalance(characterId: number, balance: Balance): void;
+}
+
+/** Who an action is aimed at. accountId is null for a player who hasn't logged in yet. */
+export interface Target {
+  accountId: number | null;
+  adminLevel: number;
+  name: string;
+}
+
+export type AdminErrorCode = 'no_permission' | 'target_protected' | 'invalid_amount';
+type Fail = { ok: false; error: AdminErrorCode };
+export type AdminResult<T = undefined> = { ok: true; value: T } | Fail;
+
+const fail = (error: AdminErrorCode): Fail => ({ ok: false, error });
+const done = <T>(value: T): AdminResult<T> => ({ ok: true, value });
+
+export class AdminService {
+  constructor(
+    private readonly store: AdminStore,
+    private readonly balances: BalanceCache,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  can(admin: Session, command: AdminCommand): boolean {
+    return admin.adminLevel >= COMMAND_LEVELS[command];
+  }
+
+  // A moderator can't kick or ban the admin above them (or a peer); acting on yourself is allowed.
+  canTarget(admin: Session, target: Target): boolean {
+    return target.accountId === admin.accountId || admin.adminLevel > target.adminLevel;
+  }
+
+  // Every method checks permission itself, even though the command layer already did: the service
+  // stays safe whoever calls it.
+  async teleport(admin: Session, details: Record<string, unknown>): Promise<AdminResult> {
+    if (!this.can(admin, 'tp')) return fail('no_permission');
+    await this.store.audit(entry(admin, 'tp', null, details));
+    return done(undefined);
+  }
+
+  async spawnVehicle(admin: Session, model: string): Promise<AdminResult> {
+    if (!this.can(admin, 'veh')) return fail('no_permission');
+    await this.store.audit(entry(admin, 'veh', null, { model }));
+    return done(undefined);
+  }
+
+  // The audit record is written first: if it can't be written, the kick doesn't happen.
+  async kick(admin: Session, target: Target, reason: string): Promise<AdminResult> {
+    if (!this.can(admin, 'kick')) return fail('no_permission');
+    if (!this.canTarget(admin, target)) return fail('target_protected');
+    await this.store.audit(entry(admin, 'kick', target.accountId, { name: target.name, reason }));
+    return done(undefined);
+  }
+
+  async ban(
+    admin: Session,
+    target: Target & { accountId: number },
+    hours: number,
+    reason: string,
+  ): Promise<AdminResult<NewBan>> {
+    if (!this.can(admin, 'ban')) return fail('no_permission');
+    if (!this.canTarget(admin, target)) return fail('target_protected');
+
+    const expiresAt = hours === 0 ? null : new Date(this.now().getTime() + hours * 3600 * 1000);
+    const ban: NewBan = { accountId: target.accountId, reason, expiresAt };
+    await this.store.ban(entry(admin, 'ban', target.accountId, { name: target.name, hours, reason }), ban);
+    return done(ban);
+  }
+
+  async giveMoney(
+    admin: Session,
+    target: Target & { characterId: number },
+    kind: MoneyKind,
+    amount: number,
+  ): Promise<AdminResult<Balance>> {
+    if (!this.can(admin, 'givemoney')) return fail('no_permission');
+    if (!isValidPayment(amount)) return fail('invalid_amount');
+
+    const details = { name: target.name, characterId: target.characterId, kind, amount };
+    const balance = await this.store.giveMoney(
+      entry(admin, 'givemoney', target.accountId, details),
+      target.characterId,
+      kind,
+      amount,
+    );
+    this.balances.applyBalance(target.characterId, balance);
+    return done(balance);
+  }
+}
+
+function entry(
+  admin: Session,
+  action: AdminCommand,
+  targetAccountId: number | null,
+  details: Record<string, unknown>,
+): AuditEntry {
+  return { adminAccountId: admin.accountId, action, targetAccountId, details };
+}
