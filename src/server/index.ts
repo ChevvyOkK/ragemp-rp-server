@@ -6,6 +6,9 @@ import { loadConfig } from './core/config';
 import { createDb, type Db } from './core/db';
 import { createLogger, setLogLevel } from './core/logger';
 import { createRedis } from './core/redis';
+import { registerAdminEvents } from './modules/admin/admin.events';
+import { AdminRepository } from './modules/admin/admin.repository';
+import { AdminService } from './modules/admin/admin.service';
 import { RedisLoginAttempts } from './modules/auth/auth.attempts';
 import { registerAuthEvents } from './modules/auth/auth.events';
 import { createBcryptHasher } from './modules/auth/auth.password';
@@ -57,6 +60,7 @@ async function bootstrap(): Promise<void> {
   const characterEvents = registerCharacterEvents(characters, auth, inventory);
   registerInventoryEvents(inventory, characters);
   registerJobEvents(new CourierService(characters), characters);
+  registerAdminEvents(new AdminService(new AdminRepository(db), characters), auth, characters);
   registerAuthEvents(auth, characterEvents.onAuthenticated);
 
   registerShutdown(db, redis, characterEvents.saveAll);
