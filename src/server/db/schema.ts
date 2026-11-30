@@ -61,10 +61,22 @@ export interface AdminAuditTable {
   created_at: Generated<Date>;
 }
 
+export interface MoneyTransactionsTable {
+  id: Generated<number>;
+  character_id: number;
+  kind: 'cash' | 'bank';
+  amount: number;
+  balance_after: number;
+  reason: string;
+  counterparty_character_id: number | null;
+  created_at: Generated<Date>;
+}
+
 export interface Database {
   accounts: AccountsTable;
   characters: CharactersTable;
   inventory_items: InventoryItemsTable;
   bans: BansTable;
   admin_audit: AdminAuditTable;
+  money_transactions: MoneyTransactionsTable;
 }

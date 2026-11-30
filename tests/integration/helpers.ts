@@ -30,6 +30,7 @@ export function createTestRedis(): Redis {
 export async function resetDatabase(db: Db): Promise<void> {
   await db.deleteFrom('admin_audit').execute();
   await db.deleteFrom('bans').execute();
+  await db.deleteFrom('money_transactions').execute();
   await db.deleteFrom('inventory_items').execute();
   await db.deleteFrom('characters').execute();
   await db.deleteFrom('accounts').execute();
