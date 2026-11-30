@@ -51,7 +51,7 @@
 ## Архитектура
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph Player["Компьютер игрока (не доверяем)"]
     CEF["CEF · Vue 3<br/>экраны"]
     Client["client_packages<br/>камеры, клавиши, мост к CEF"]
