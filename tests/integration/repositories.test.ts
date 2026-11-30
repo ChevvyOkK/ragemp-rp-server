@@ -18,7 +18,12 @@ describe('AccountRepository', () => {
   it('finds an account case-insensitively and returns the stored spelling', async () => {
     const id = await accounts.create('Player_One', HASH);
 
-    expect(await accounts.findByLogin('player_one')).toEqual({ id, login: 'Player_One', passwordHash: HASH });
+    expect(await accounts.findByLogin('player_one')).toEqual({
+      id,
+      login: 'Player_One',
+      passwordHash: HASH,
+      adminLevel: 0,
+    });
   });
 
   it('returns null for a login taken in another case, through the UNIQUE index', async () => {

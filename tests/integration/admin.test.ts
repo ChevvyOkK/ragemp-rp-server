@@ -59,7 +59,7 @@ describe('AdminRepository', () => {
       action: 'givemoney',
       target_account_id: targetAccountId,
     });
-    expect(JSON.parse(audit.details)).toEqual({ amount: 100 });
+    expect(audit.details).toEqual({ amount: 100 });
   });
 
   it('rolls the money back when the audit record cannot be written', async () => {

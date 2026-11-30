@@ -1,4 +1,4 @@
-import type { Generated } from 'kysely';
+import type { ColumnType, Generated } from 'kysely';
 
 // Kysely table types: one interface per table, so every query is checked at compile time.
 // Must be kept in sync with migrations/ by hand.
@@ -56,8 +56,8 @@ export interface AdminAuditTable {
   admin_account_id: number;
   action: string;
   target_account_id: number | null;
-  /** JSON text. */
-  details: string;
+  // Written as a JSON string; mysql2 hands JSON columns back already parsed.
+  details: ColumnType<Record<string, unknown>, string, never>;
   created_at: Generated<Date>;
 }
 
