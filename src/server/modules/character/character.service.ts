@@ -1,3 +1,4 @@
+import type { MoneyReason } from '../../../shared/bank';
 import {
   NAME_PATTERN,
   type CharacterDraft,
@@ -35,12 +36,26 @@ export interface CharacterStore {
   create(character: NewCharacter): Promise<Character | 'name_taken' | 'already_has_character'>;
   saveState(characterId: number, state: CharacterState): Promise<void>;
   /** Adds `amount` atomically in the database and returns the balances after the change. */
-  addMoney(characterId: number, kind: MoneyKind, amount: number): Promise<Balance>;
+  addMoney(characterId: number, kind: MoneyKind, amount: number, reason: MoneyReason): Promise<Balance>;
 }
 
 export interface Balance {
   cash: number;
   bank: number;
+}
+
+export interface MoneyChange {
+  characterId: number;
+  kind: MoneyKind;
+  /** Signed: positive credits, negative debits. Never 0. */
+  amount: number;
+  reason: MoneyReason;
+  counterpartyId?: number | null;
+}
+
+// Implemented by CharacterService: modules that change money elsewhere refresh the HUD cache through it.
+export interface BalanceCache {
+  applyBalance(characterId: number, balance: Balance): void;
 }
 
 export type CreateResult = { ok: true; character: Character } | { ok: false; error: CharacterErrorCode };
@@ -122,9 +137,14 @@ export class CharacterService {
 
   // Works for offline characters too. The online cache is refreshed only for display (HUD):
   // the database stays the single source of truth for money.
-  async addMoney(characterId: number, kind: MoneyKind, amount: number): Promise<Balance> {
+  async addMoney(
+    characterId: number,
+    kind: MoneyKind,
+    amount: number,
+    reason: MoneyReason,
+  ): Promise<Balance> {
     if (!isValidPayment(amount)) throw new Error(`Invalid payment amount: ${amount}`);
-    const balance = await this.store.addMoney(characterId, kind, amount);
+    const balance = await this.store.addMoney(characterId, kind, amount, reason);
     this.applyBalance(characterId, balance);
     return balance;
   }

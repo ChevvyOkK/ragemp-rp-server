@@ -2,6 +2,7 @@ import type { Transaction } from 'kysely';
 import { ITEM_KEYS, type InventorySlot, type ItemKey } from '../../../shared/items';
 import type { Db } from '../../core/db';
 import type { Database } from '../../db/schema';
+import { lockCharacters } from '../character/money';
 import type { InventoryStore, InventoryTx } from './inventory.service';
 
 export class InventoryRepository implements InventoryStore {
@@ -12,11 +13,6 @@ export class InventoryRepository implements InventoryStore {
   }
 
   withLockedCharacters<T>(characterIds: number[], work: (tx: InventoryTx) => Promise<T>): Promise<T> {
-    // Sorted and deduplicated: transactions always lock characters in ascending id order. If A gives
-    // to B while B gives to A, both start by locking the lower id, so one simply waits for the other
-    // instead of each holding one lock and waiting for the other's (a deadlock).
-    const ids = [...new Set(characterIds)].sort((a, b) => a - b);
-
     // READ COMMITTED instead of the default REPEATABLE READ:
     // - every SELECT reads the latest committed rows, so what we read after taking the lock is current;
     // - InnoDB takes no gap locks on reads, so transfers between unrelated players never block or
@@ -25,16 +21,9 @@ export class InventoryRepository implements InventoryStore {
       .transaction()
       .setIsolationLevel('read committed')
       .execute(async (trx) => {
-        // SELECT ... FOR UPDATE on the owner rows is the lock for their inventories: a second transaction
-        // touching any of these characters blocks here until the first one commits or rolls back.
-        // Locking slot rows instead would not be enough: an empty slot has no row to lock.
-        await trx
-          .selectFrom('characters')
-          .select('id')
-          .where('id', 'in', ids)
-          .orderBy('id')
-          .forUpdate()
-          .execute();
+        // The owners' rows are the lock for their inventories (an empty slot has no row to lock):
+        // a second transaction touching any of these characters waits here until this one ends.
+        await lockCharacters(trx, characterIds);
         return work(new SqlInventoryTx(trx));
       });
   }

@@ -2,7 +2,7 @@ import type { Transaction } from 'kysely';
 import type { MoneyKind } from '../../../shared/character';
 import type { Db } from '../../core/db';
 import type { Database } from '../../db/schema';
-import { creditMoney } from '../character/character.repository';
+import { changeMoney } from '../character/money';
 import type { Balance } from '../character/character.service';
 import type { AdminStore, AuditEntry, NewBan } from './admin.service';
 
@@ -17,7 +17,9 @@ export class AdminRepository implements AdminStore {
   // There is never money that appeared without a record of who gave it.
   giveMoney(entry: AuditEntry, characterId: number, kind: MoneyKind, amount: number): Promise<Balance> {
     return this.db.transaction().execute(async (trx) => {
-      const balance = await creditMoney(trx, characterId, kind, amount);
+      const balance = await changeMoney(trx, { characterId, kind, amount, reason: 'admin_give' });
+      // A credit can't be refused for lack of funds, so null here would be a bug.
+      if (!balance) throw new Error(`Credit to character ${characterId} was not applied`);
       await insertAudit(trx, entry);
       return balance;
     });

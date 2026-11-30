@@ -79,7 +79,9 @@ describe('CharacterRepository', () => {
     const created = await characters.create(await newCharacter('earner'));
     if (typeof created === 'string') throw new Error(created);
 
-    await Promise.all(Array.from({ length: 20 }, () => characters.addMoney(created.id, 'cash', 10)));
+    await Promise.all(
+      Array.from({ length: 20 }, () => characters.addMoney(created.id, 'cash', 10, 'job_courier')),
+    );
 
     expect(await characters.findByAccount(created.accountId)).toMatchObject({ cash: 500 + 200, bank: 5000 });
   });
@@ -88,6 +90,34 @@ describe('CharacterRepository', () => {
     const created = await characters.create(await newCharacter('saver'));
     if (typeof created === 'string') throw new Error(created);
 
-    expect(await characters.addMoney(created.id, 'bank', 250)).toEqual({ cash: 500, bank: 5250 });
+    expect(await characters.addMoney(created.id, 'bank', 250, 'admin_give')).toEqual({
+      cash: 500,
+      bank: 5250,
+    });
+  });
+
+  // The invariant the economy dashboard relies on: replaying the ledger gives exactly the balance.
+  it('keeps the ledger in step with the balance, starting money included', async () => {
+    const created = await characters.create(await newCharacter('ledger'));
+    if (typeof created === 'string') throw new Error(created);
+
+    await Promise.all(
+      Array.from({ length: 10 }, (_, i) =>
+        characters.addMoney(created.id, i % 2 ? 'cash' : 'bank', 7, 'job_courier'),
+      ),
+    );
+
+    const totals = await db
+      .selectFrom('money_transactions')
+      .select(['kind', (eb) => eb.fn.sum<string>('amount').as('total')])
+      .where('character_id', '=', created.id)
+      .groupBy('kind')
+      .execute();
+    const balance = await characters.findByAccount(created.accountId);
+
+    expect(Object.fromEntries(totals.map((row) => [row.kind, Number(row.total)]))).toEqual({
+      cash: balance?.cash,
+      bank: balance?.bank,
+    });
   });
 });

@@ -1,6 +1,6 @@
 import type { MoneyKind } from '../../../shared/character';
 import type { Session } from '../auth/auth.service';
-import { isValidPayment, type Balance } from '../character/character.service';
+import { isValidPayment, type Balance, type BalanceCache } from '../character/character.service';
 
 // Minimum admin level per command. Levels live in accounts.admin_level.
 export const COMMAND_LEVELS = { tp: 1, kick: 1, veh: 2, ban: 2, givemoney: 3 } as const;
@@ -26,11 +26,6 @@ export interface AdminStore {
   audit(entry: AuditEntry): Promise<void>;
   giveMoney(entry: AuditEntry, characterId: number, kind: MoneyKind, amount: number): Promise<Balance>;
   ban(entry: AuditEntry, ban: NewBan): Promise<void>;
-}
-
-// Implemented by CharacterService.
-export interface BalanceCache {
-  applyBalance(characterId: number, balance: Balance): void;
 }
 
 /** Who an action is aimed at. accountId is null for a player who hasn't logged in yet. */

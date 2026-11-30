@@ -1,8 +1,10 @@
-import type { Selectable, Transaction } from 'kysely';
+import type { Selectable } from 'kysely';
 import { isDuplicateKeyError, type Db } from '../../core/db';
-import type { CharactersTable, Database } from '../../db/schema';
+import type { MoneyReason } from '../../../shared/bank';
 import type { MoneyKind } from '../../../shared/character';
+import type { CharactersTable } from '../../db/schema';
 import type { Balance, Character, CharacterState, CharacterStore, NewCharacter } from './character.service';
+import { applyMoneyChanges } from './money';
 
 export class CharacterRepository implements CharacterStore {
   constructor(private readonly db: Db) {}
@@ -21,30 +23,51 @@ export class CharacterRepository implements CharacterStore {
   async create(character: NewCharacter): Promise<Character | 'name_taken' | 'already_has_character'> {
     const { appearance: a, position: p } = character;
     try {
-      const result = await this.db
-        .insertInto('characters')
-        .values({
-          account_id: character.accountId,
-          first_name: character.firstName,
-          last_name: character.lastName,
-          gender: character.gender,
-          father: a.father,
-          mother: a.mother,
-          similarity: a.similarity,
-          skin_tone: a.skinTone,
-          hair: a.hair,
-          hair_color: a.hairColor,
-          eye_color: a.eyeColor,
-          pos_x: p.x,
-          pos_y: p.y,
-          pos_z: p.z,
-          heading: p.heading,
-          health: character.health,
-          cash: character.cash,
-          bank: character.bank,
-        })
-        .executeTakeFirstOrThrow();
-      return { ...character, id: Number(result.insertId) };
+      const id = await this.db.transaction().execute(async (trx) => {
+        const result = await trx
+          .insertInto('characters')
+          .values({
+            account_id: character.accountId,
+            first_name: character.firstName,
+            last_name: character.lastName,
+            gender: character.gender,
+            father: a.father,
+            mother: a.mother,
+            similarity: a.similarity,
+            skin_tone: a.skinTone,
+            hair: a.hair,
+            hair_color: a.hairColor,
+            eye_color: a.eyeColor,
+            pos_x: p.x,
+            pos_y: p.y,
+            pos_z: p.z,
+            heading: p.heading,
+            health: character.health,
+            cash: character.cash,
+            bank: character.bank,
+          })
+          .executeTakeFirstOrThrow();
+        const characterId = Number(result.insertId);
+
+        // Starting money enters the economy here, so it is recorded like any other income.
+        const starting = (['cash', 'bank'] as const).filter((kind) => character[kind] > 0);
+        if (starting.length > 0) {
+          await trx
+            .insertInto('money_transactions')
+            .values(
+              starting.map((kind) => ({
+                character_id: characterId,
+                kind,
+                amount: character[kind],
+                balance_after: character[kind],
+                reason: 'starting',
+              })),
+            )
+            .execute();
+        }
+        return characterId;
+      });
+      return { ...character, id };
     } catch (err) {
       if (isDuplicateKeyError(err, 'characters_name_unique')) return 'name_taken';
       if (isDuplicateKeyError(err, 'account_id')) return 'already_has_character';
@@ -52,8 +75,17 @@ export class CharacterRepository implements CharacterStore {
     }
   }
 
-  addMoney(characterId: number, kind: MoneyKind, amount: number): Promise<Balance> {
-    return this.db.transaction().execute((trx) => creditMoney(trx, characterId, kind, amount));
+  async addMoney(
+    characterId: number,
+    kind: MoneyKind,
+    amount: number,
+    reason: MoneyReason,
+  ): Promise<Balance> {
+    const balances = await applyMoneyChanges(this.db, [{ characterId, kind, amount, reason }]);
+    // A credit can't be refused for lack of funds, so null here would be a bug.
+    const balance = balances?.get(characterId);
+    if (!balance) throw new Error(`Credit to character ${characterId} was not applied`);
+    return balance;
   }
 
   async saveState(characterId: number, { position, health }: CharacterState): Promise<void> {
@@ -69,32 +101,6 @@ export class CharacterRepository implements CharacterStore {
       .where('id', '=', characterId)
       .execute();
   }
-}
-
-/**
- * The one place that changes a balance. Must run inside a transaction (the caller's), so other
- * writes, such as an admin audit record, can commit or roll back together with it.
- */
-export async function creditMoney(
-  trx: Transaction<Database>,
-  characterId: number,
-  kind: MoneyKind,
-  amount: number,
-): Promise<Balance> {
-  // Relative update: the database adds to whatever the balance is at this moment. Reading the
-  // balance into JS, adding and writing it back would lose one of two concurrent payments.
-  // The UPDATE also locks the row until commit, so the SELECT below returns our own result.
-  await trx
-    .updateTable('characters')
-    .set((eb) => (kind === 'cash' ? { cash: eb('cash', '+', amount) } : { bank: eb('bank', '+', amount) }))
-    .where('id', '=', characterId)
-    .executeTakeFirstOrThrow();
-
-  return trx
-    .selectFrom('characters')
-    .select(['cash', 'bank'])
-    .where('id', '=', characterId)
-    .executeTakeFirstOrThrow();
 }
 
 function toCharacter(row: Selectable<CharactersTable>): Character {

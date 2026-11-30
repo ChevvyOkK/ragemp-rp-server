@@ -1,3 +1,4 @@
+import type { MoneyReason } from '../../../shared/bank';
 import type { MoneyKind } from '../../../shared/character';
 import {
   ARRIVE_RADIUS,
@@ -11,7 +12,7 @@ import type { Balance } from '../character/character.service';
 
 // Implemented by CharacterService.
 export interface Payroll {
-  addMoney(characterId: number, kind: MoneyKind, amount: number): Promise<Balance>;
+  addMoney(characterId: number, kind: MoneyKind, amount: number, reason: MoneyReason): Promise<Balance>;
 }
 
 // Approximate street-level addresses. Server-only: the client learns one point at a time, so a
@@ -103,7 +104,7 @@ export class CourierService {
     // Removed before the await: a second "arrived" sent while the payment is in flight finds no order
     // instead of being paid again.
     this.orders.delete(playerId);
-    const balance = await this.payroll.addMoney(order.characterId, 'cash', order.payout);
+    const balance = await this.payroll.addMoney(order.characterId, 'cash', order.payout, 'job_courier');
     return { ok: true, status: 'finished', payout: order.payout, balance };
   }
 

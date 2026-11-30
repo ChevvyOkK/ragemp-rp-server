@@ -173,7 +173,7 @@ describe('CharacterService', () => {
     });
 
     it('adds to the chosen balance and refreshes the online character for the HUD', async () => {
-      expect(await characters.addMoney(1, 'cash', 250)).toEqual({
+      expect(await characters.addMoney(1, 'cash', 250, 'admin_give')).toEqual({
         cash: STARTING_CASH + 250,
         bank: STARTING_BANK,
       });
@@ -181,7 +181,9 @@ describe('CharacterService', () => {
     });
 
     it.each([0, -100, 1.5, NaN, MAX_SINGLE_PAYMENT + 1])('refuses amount %s', async (amount) => {
-      await expect(characters.addMoney(1, 'bank', amount)).rejects.toThrow('Invalid payment amount');
+      await expect(characters.addMoney(1, 'bank', amount, 'admin_give')).rejects.toThrow(
+        'Invalid payment amount',
+      );
       expect(store.rows[0]!.bank).toBe(STARTING_BANK);
     });
   });
