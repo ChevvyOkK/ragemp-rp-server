@@ -37,6 +37,10 @@ mp.events.add(CefToClient.InventoryGive, (targetId: number, slot: number, quanti
   mp.events.callRemote(ClientToServer.InventoryGive, targetId, slot, quantity);
 });
 
+mp.events.add(CefToClient.InventoryMove, (fromSlot: number, toSlot: number) => {
+  mp.events.callRemote(ClientToServer.InventoryMove, fromSlot, toSlot);
+});
+
 mp.events.add(CefToClient.InventoryClose, () => {
   if (getScreen() === 'inventory') showScreen('none');
 });

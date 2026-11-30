@@ -48,6 +48,29 @@ function give(): void {
   }
 }
 
+// Drag & drop only says "from slot A to slot B"; the server decides whether that means a move,
+// a merge or a swap, and the grid redraws from the contents it sends back.
+const draggedSlot = ref<number | null>(null);
+const hoveredSlot = ref<number | null>(null);
+
+function onDragStart(slot: number): void {
+  draggedSlot.value = slot;
+}
+
+function onDrop(toSlot: number): void {
+  const fromSlot = draggedSlot.value;
+  draggedSlot.value = null;
+  hoveredSlot.value = null;
+  if (fromSlot === null || fromSlot === toSlot) return;
+  callClient(CefToClient.InventoryMove, fromSlot, toSlot);
+  if (selectedSlot.value === fromSlot) selectedSlot.value = toSlot;
+}
+
+function onDragEnd(): void {
+  draggedSlot.value = null;
+  hoveredSlot.value = null;
+}
+
 function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') callClient(CefToClient.InventoryClose);
 }
@@ -69,8 +92,19 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
           v-for="cell in cells"
           :key="cell.slot"
           class="cell"
-          :class="{ 'cell--selected': cell.slot === selectedSlot, 'cell--empty': !cell.stack }"
+          :class="{
+            'cell--selected': cell.slot === selectedSlot,
+            'cell--empty': !cell.stack,
+            'cell--dragging': cell.slot === draggedSlot,
+            'cell--drop-target': cell.slot === hoveredSlot && cell.slot !== draggedSlot,
+          }"
+          :draggable="Boolean(cell.stack)"
           @click="cell.stack && select(cell.slot)"
+          @dragstart="onDragStart(cell.slot)"
+          @dragenter.prevent="hoveredSlot = cell.slot"
+          @dragover.prevent
+          @drop.prevent="onDrop(cell.slot)"
+          @dragend="onDragEnd"
         >
           <template v-if="cell.stack">
             <span class="cell__name">{{ ITEMS[cell.stack.itemKey].name }}</span>
@@ -177,6 +211,15 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown));
 .cell--empty {
   cursor: default;
   background: rgba(255, 255, 255, 0.02);
+}
+
+.cell--dragging {
+  opacity: 0.4;
+}
+
+.cell--drop-target {
+  border-style: dashed;
+  border-color: #6fe39a;
 }
 
 .cell--selected {

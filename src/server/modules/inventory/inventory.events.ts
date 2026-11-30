@@ -22,6 +22,8 @@ const ERROR_TEXT: Record<InventoryErrorCode, string> = {
 };
 
 const RATE_LIMIT = { limit: 10, windowMs: 5000 };
+// Dragging items around is quicker than using them; still far below what a script would send.
+const MOVE_RATE_LIMIT = { limit: 20, windowMs: 5000 };
 const slotCheck = int(0, INVENTORY_SLOTS - 1);
 const quantityCheck = int(1, 1000);
 // Remote ids of players; the real check is mp.players.exists below.
@@ -68,6 +70,20 @@ export function registerInventoryEvents(inventory: InventoryService, characters:
 
       player.health = Math.min(player.health + result.heal, FULL_HEALTH);
       notify(player, 'success', `Использовано: ${ITEMS[result.itemKey].name}`);
+      await sendInventory(player);
+    },
+  );
+
+  onRemote(
+    ClientToServer.InventoryMove,
+    { args: [slotCheck, slotCheck], rateLimit: MOVE_RATE_LIMIT },
+    async (player, fromSlot, toSlot) => {
+      const characterId = requireCharacterId(player, ClientToServer.InventoryMove);
+      if (characterId === undefined) return;
+
+      const result = await inventory.move(characterId, fromSlot, toSlot);
+      if (!mp.players.exists(player)) return;
+      if (!result.ok) return notify(player, 'error', ERROR_TEXT[result.error]);
       await sendInventory(player);
     },
   );
