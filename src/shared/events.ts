@@ -13,6 +13,7 @@ export const ServerToClient = {
   Inventory: 'client:inventory',
   JobPoint: 'client:job:point',
   JobFinished: 'client:job:finished',
+  Bank: 'client:bank',
 } as const;
 
 // Untrusted input: the server validates every argument of these (see core/remote.ts).
@@ -28,6 +29,10 @@ export const ClientToServer = {
   JobTake: 'server:job:take',
   JobArrived: 'server:job:arrived',
   JobCancel: 'server:job:cancel',
+  BankOpen: 'server:bank:open',
+  BankDeposit: 'server:bank:deposit',
+  BankWithdraw: 'server:bank:withdraw',
+  BankTransfer: 'server:bank:transfer',
 } as const;
 
 export const ClientToCef = {
@@ -37,6 +42,7 @@ export const ClientToCef = {
   CharacterError: 'cef:character:error',
   Money: 'cef:money',
   Inventory: 'cef:inventory',
+  Bank: 'cef:bank',
 } as const;
 
 export const CefToClient = {
@@ -49,9 +55,13 @@ export const CefToClient = {
   InventoryDrop: 'client:ui:inventory:drop',
   InventoryGive: 'client:ui:inventory:give',
   InventoryClose: 'client:ui:inventory:close',
+  BankDeposit: 'client:ui:bank:deposit',
+  BankWithdraw: 'client:ui:bank:withdraw',
+  BankTransfer: 'client:ui:bank:transfer',
+  BankClose: 'client:ui:bank:close',
 } as const;
 
-export type CefScreen = 'none' | 'auth' | 'creator' | 'inventory';
+export type CefScreen = 'none' | 'auth' | 'creator' | 'inventory' | 'bank';
 
 export type NotificationKind = 'info' | 'success' | 'error';
 
