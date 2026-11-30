@@ -26,6 +26,9 @@ import { CharacterService } from './modules/character/character.service';
 import { registerInventoryEvents } from './modules/inventory/inventory.events';
 import { InventoryRepository } from './modules/inventory/inventory.repository';
 import { InventoryService } from './modules/inventory/inventory.service';
+import { registerJailEvents } from './modules/jail/jail.events';
+import { JailRepository } from './modules/jail/jail.repository';
+import { JailService } from './modules/jail/jail.service';
 import { registerJobEvents } from './modules/jobs/jobs.events';
 import { CourierService } from './modules/jobs/jobs.service';
 
@@ -63,24 +66,32 @@ async function bootstrap(): Promise<void> {
   );
   const characters = new CharacterService(new CharacterRepository(db));
   const inventory = new InventoryService(new InventoryRepository(db));
-  const characterEvents = registerCharacterEvents(characters, auth, inventory);
+  const anticheat = new AnticheatService(new AnticheatRepository(db));
+  const jailEvents = registerJailEvents(new JailService(new JailRepository(db)), anticheat);
+  const characterEvents = registerCharacterEvents(characters, auth, inventory, jailEvents.onSpawned);
   registerInventoryEvents(inventory, characters);
   registerJobEvents(new CourierService(characters), characters);
   registerBankEvents(new BankService(new BankRepository(db), characters), characters);
-  const anticheat = new AnticheatService(new AnticheatRepository(db));
   registerAnticheatEvents(anticheat, auth, characters);
-  registerAdminEvents(new AdminService(new AdminRepository(db), characters), auth, characters, anticheat);
+  registerAdminEvents(
+    new AdminService(new AdminRepository(db), characters),
+    auth,
+    characters,
+    anticheat,
+    jailEvents,
+  );
   registerAuthEvents(auth, characterEvents.onAuthenticated);
 
-  registerShutdown(db, redis, characterEvents.saveAll);
+  registerShutdown(db, redis, [characterEvents.saveAll, jailEvents.saveAll]);
 }
 
-function registerShutdown(db: Db, redis: Redis, saveCharacters: () => Promise<void>): void {
+function registerShutdown(db: Db, redis: Redis, savers: Array<() => Promise<void>>): void {
   mp.events.add('serverShutdown', async () => {
     // Must be set synchronously, before the first await, or the process exits mid-cleanup.
     mp.events.delayTermination = true;
     try {
-      await saveCharacters();
+      // Player state first, while the database is still open.
+      await Promise.all(savers.map((save) => save()));
       await redis.quit();
       await db.destroy();
       log.info('Connections closed');

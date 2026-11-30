@@ -46,6 +46,8 @@ export function registerCharacterEvents(
   characters: CharacterService,
   auth: AuthService,
   inventory: InventoryService,
+  // Runs after a saved character spawns, e.g. to put them back in jail.
+  onSpawned: (player: PlayerMp, characterId: number) => Promise<void>,
 ) {
   // Logged in, but no character yet: the only state in which the creator events are allowed.
   const isInCreator = (player: PlayerMp): boolean =>
@@ -131,8 +133,12 @@ export function registerCharacterEvents(
       characters.unload(player.id);
       return;
     }
-    if (character) spawn(player, character);
-    else showCreator(player);
+    if (!character) {
+      showCreator(player);
+      return;
+    }
+    spawn(player, character);
+    await onSpawned(player, character.id);
   }
 
   return { onAuthenticated, saveAll };
