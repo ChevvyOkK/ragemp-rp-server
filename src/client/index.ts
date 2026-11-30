@@ -3,6 +3,7 @@ import './auth';
 import './character';
 import './inventory';
 import './job';
+import './bank';
 import { callCef } from './cef';
 
 mp.events.add(ServerToClient.Notify, (notification: Notification) => {
