@@ -1,6 +1,8 @@
 import { createLogger } from '../../core/logger';
 import { notify } from '../../core/notify';
 import { describePlayer } from '../../core/remote';
+import type { Publisher } from '../bridge/bridge.connection';
+import { alertPayload } from '../bridge/bridge.messages';
 import type { AuthService } from '../auth/auth.service';
 import type { CharacterService } from '../character/character.service';
 import type { AnticheatService, Violation, ViolationType } from './anticheat.service';
@@ -27,15 +29,19 @@ export function registerAnticheatEvents(
   anticheat: AnticheatService,
   auth: AuthService,
   characters: CharacterService,
+  publisher: Publisher,
 ): void {
   async function raise(violation: Violation, offender: Offender): Promise<void> {
     log.warn(`${ALERT_TEXT[violation.type]}: ${offender.name}`, violation.details);
-    await anticheat.record({
+    const alert = {
       characterId: offender.characterId,
       playerName: offender.name,
       type: violation.type,
       details: violation.details,
-    });
+    };
+    await anticheat.record(alert);
+    // Not awaited: a slow or absent RabbitMQ must not delay the kick below. publish() never rejects.
+    void publisher.publish('alert.raised', alertPayload(alert));
 
     mp.players.forEach((player) => {
       if ((auth.getSession(player.id)?.adminLevel ?? 0) > 0) {

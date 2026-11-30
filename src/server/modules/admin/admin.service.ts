@@ -40,6 +40,8 @@ export interface Target {
   name: string;
 }
 
+export type ActionListener = (admin: Session, entry: AuditEntry) => void;
+
 export type AdminErrorCode = 'no_permission' | 'target_protected' | 'invalid_amount' | 'not_jailed';
 
 export interface NewSentence {
@@ -58,6 +60,8 @@ export class AdminService {
     private readonly store: AdminStore,
     private readonly balances: BalanceCache,
     private readonly now: () => Date = () => new Date(),
+    // Called after an action succeeded and its audit record exists (feeds the Discord bridge).
+    private readonly onAction: ActionListener = () => undefined,
   ) {}
 
   can(admin: Session, command: AdminCommand): boolean {
@@ -73,13 +77,17 @@ export class AdminService {
   // stays safe whoever calls it.
   async teleport(admin: Session, details: Record<string, unknown>): Promise<AdminResult> {
     if (!this.can(admin, 'tp')) return fail('no_permission');
-    await this.store.audit(entry(admin, 'tp', null, details));
+    const audit = entry(admin, 'tp', null, details);
+    await this.store.audit(audit);
+    this.onAction(admin, audit);
     return done(undefined);
   }
 
   async spawnVehicle(admin: Session, model: string): Promise<AdminResult> {
     if (!this.can(admin, 'veh')) return fail('no_permission');
-    await this.store.audit(entry(admin, 'veh', null, { model }));
+    const audit = entry(admin, 'veh', null, { model });
+    await this.store.audit(audit);
+    this.onAction(admin, audit);
     return done(undefined);
   }
 
@@ -87,7 +95,9 @@ export class AdminService {
   async kick(admin: Session, target: Target, reason: string): Promise<AdminResult> {
     if (!this.can(admin, 'kick')) return fail('no_permission');
     if (!this.canTarget(admin, target)) return fail('target_protected');
-    await this.store.audit(entry(admin, 'kick', target.accountId, { name: target.name, reason }));
+    const audit = entry(admin, 'kick', target.accountId, { name: target.name, reason });
+    await this.store.audit(audit);
+    this.onAction(admin, audit);
     return done(undefined);
   }
 
@@ -102,7 +112,9 @@ export class AdminService {
 
     const expiresAt = hours === 0 ? null : new Date(this.now().getTime() + hours * 3600 * 1000);
     const ban: NewBan = { accountId: target.accountId, reason, expiresAt };
-    await this.store.ban(entry(admin, 'ban', target.accountId, { name: target.name, hours, reason }), ban);
+    const audit = entry(admin, 'ban', target.accountId, { name: target.name, hours, reason });
+    await this.store.ban(audit, ban);
+    this.onAction(admin, audit);
     return done(ban);
   }
 
@@ -116,11 +128,9 @@ export class AdminService {
     if (!this.canTarget(admin, target)) return fail('target_protected');
 
     const details = { name: target.name, characterId: target.characterId, minutes, reason };
-    const sentence = await this.store.jail(entry(admin, 'jail', target.accountId, details), {
-      characterId: target.characterId,
-      minutes,
-      reason,
-    });
+    const audit = entry(admin, 'jail', target.accountId, details);
+    const sentence = await this.store.jail(audit, { characterId: target.characterId, minutes, reason });
+    this.onAction(admin, audit);
     return done(sentence);
   }
 
@@ -128,11 +138,11 @@ export class AdminService {
     if (!this.can(admin, 'unjail')) return fail('no_permission');
 
     const details = { name: target.name, characterId: target.characterId };
-    const released = await this.store.unjail(
-      entry(admin, 'unjail', target.accountId, details),
-      target.characterId,
-    );
-    return released ? done(undefined) : fail('not_jailed');
+    const audit = entry(admin, 'unjail', target.accountId, details);
+    const released = await this.store.unjail(audit, target.characterId);
+    if (!released) return fail('not_jailed');
+    this.onAction(admin, audit);
+    return done(undefined);
   }
 
   async giveMoney(
@@ -145,12 +155,9 @@ export class AdminService {
     if (!isValidPayment(amount)) return fail('invalid_amount');
 
     const details = { name: target.name, characterId: target.characterId, kind, amount };
-    const balance = await this.store.giveMoney(
-      entry(admin, 'givemoney', target.accountId, details),
-      target.characterId,
-      kind,
-      amount,
-    );
+    const audit = entry(admin, 'givemoney', target.accountId, details);
+    const balance = await this.store.giveMoney(audit, target.characterId, kind, amount);
+    this.onAction(admin, audit);
     this.balances.applyBalance(target.characterId, balance);
     return done(balance);
   }

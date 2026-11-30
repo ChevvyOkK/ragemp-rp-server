@@ -16,6 +16,11 @@ import { RedisLoginAttempts } from './modules/auth/auth.attempts';
 import { registerBankEvents } from './modules/bank/bank.events';
 import { BankRepository } from './modules/bank/bank.repository';
 import { BankService } from './modules/bank/bank.service';
+import { BridgeConnection, offlinePublisher, type Publisher } from './modules/bridge/bridge.connection';
+import { registerBridgeEvents, createPlayerDirectory } from './modules/bridge/bridge.events';
+import { adminActionPayload } from './modules/bridge/bridge.messages';
+import { BridgeRepository } from './modules/bridge/bridge.repository';
+import { BridgeService } from './modules/bridge/bridge.service';
 import { registerAuthEvents } from './modules/auth/auth.events';
 import { createBcryptHasher } from './modules/auth/auth.password';
 import { AccountRepository } from './modules/auth/auth.repository';
@@ -69,12 +74,16 @@ async function bootstrap(): Promise<void> {
   const anticheat = new AnticheatService(new AnticheatRepository(db));
   const jailEvents = registerJailEvents(new JailService(new JailRepository(db)), anticheat);
   const characterEvents = registerCharacterEvents(characters, auth, inventory, jailEvents.onSpawned);
+  const bridge = startBridge(config.amqpUrl, db, auth, characters);
   registerInventoryEvents(inventory, characters);
   registerJobEvents(new CourierService(characters), characters);
   registerBankEvents(new BankService(new BankRepository(db), characters), characters);
-  registerAnticheatEvents(anticheat, auth, characters);
+  registerAnticheatEvents(anticheat, auth, characters, bridge.publisher);
+  registerBridgeEvents(bridge.publisher, auth, characters);
   registerAdminEvents(
-    new AdminService(new AdminRepository(db), characters),
+    new AdminService(new AdminRepository(db), characters, undefined, (session, entry) => {
+      void bridge.publisher.publish('admin.action', adminActionPayload(session.login, entry));
+    }),
     auth,
     characters,
     anticheat,
@@ -82,16 +91,44 @@ async function bootstrap(): Promise<void> {
   );
   registerAuthEvents(auth, characterEvents.onAuthenticated);
 
-  registerShutdown(db, redis, [characterEvents.saveAll, jailEvents.saveAll]);
+  registerShutdown(db, redis, bridge, [characterEvents.saveAll, jailEvents.saveAll]);
 }
 
-function registerShutdown(db: Db, redis: Redis, savers: Array<() => Promise<void>>): void {
+// RabbitMQ is optional and may be down: the game starts either way, and the connection keeps retrying.
+function startBridge(
+  amqpUrl: string | undefined,
+  db: Db,
+  auth: AuthService,
+  characters: CharacterService,
+): { publisher: Publisher; close(): Promise<void> } {
+  if (!amqpUrl) {
+    log.info('AMQP_URL is not set: the Discord bridge is disabled');
+    return { publisher: offlinePublisher, close: () => Promise.resolve() };
+  }
+  const connection = new BridgeConnection(amqpUrl, createLogger('bridge'));
+  // The service publishes through the connection (undelivered replies) and the connection feeds the service.
+  const service = new BridgeService(
+    new BridgeRepository(db),
+    createPlayerDirectory(auth, characters),
+    connection,
+  );
+  connection.start((message) => service.handle(message));
+  return { publisher: connection, close: () => connection.close() };
+}
+
+function registerShutdown(
+  db: Db,
+  redis: Redis,
+  bridge: { close(): Promise<void> },
+  savers: Array<() => Promise<void>>,
+): void {
   mp.events.add('serverShutdown', async () => {
     // Must be set synchronously, before the first await, or the process exits mid-cleanup.
     mp.events.delayTermination = true;
     try {
       // Player state first, while the database is still open.
       await Promise.all(savers.map((save) => save()));
+      await bridge.close();
       await redis.quit();
       await db.destroy();
       log.info('Connections closed');

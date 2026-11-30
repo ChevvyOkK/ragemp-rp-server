@@ -173,3 +173,22 @@ describe('AdminService', () => {
     expect(store.audits.map((audit) => audit.action)).toEqual(['jail', 'unjail']);
   });
 });
+
+describe('AdminService action listener', () => {
+  it('is told about an action once it is audited, and not about a refused one', async () => {
+    const heard: Array<{ login: string; action: string }> = [];
+    const store = new FakeStore();
+    const service = new AdminService(
+      store,
+      { applyBalance: () => undefined },
+      () => NOW,
+      (who, entry) => heard.push({ login: who.login, action: entry.action }),
+    );
+
+    await service.kick(admin(0), player, 'no rights');
+    await service.kick(admin(1), player, 'afk');
+    await service.unjail(admin(1), player);
+
+    expect(heard).toEqual([{ login: 'admin', action: 'kick' }]);
+  });
+});
