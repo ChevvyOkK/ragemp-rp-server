@@ -24,6 +24,8 @@ export function registerAdminEvents(
   admin: AdminService,
   auth: AuthService,
   characters: CharacterService,
+  // The anticheat must not flag the jump of a teleport the server itself performs.
+  anticheat: { trust(playerId: number): void },
 ): void {
   // The vehicle each admin spawned last: a new /veh or leaving the server removes it, so admin
   // vehicles don't pile up on the map.
@@ -90,6 +92,7 @@ export function registerAdminEvents(
     const result = await admin.teleport(session, details);
     if (!result.ok) return notify(player, 'error', ERROR_TEXT[result.error]);
     if (!mp.players.exists(player)) return;
+    anticheat.trust(player.id);
     player.position = destination;
     player.dimension = dimension;
   });

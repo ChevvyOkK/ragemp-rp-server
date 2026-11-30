@@ -9,6 +9,9 @@ import { createRedis } from './core/redis';
 import { registerAdminEvents } from './modules/admin/admin.events';
 import { AdminRepository } from './modules/admin/admin.repository';
 import { AdminService } from './modules/admin/admin.service';
+import { registerAnticheatEvents } from './modules/anticheat/anticheat.events';
+import { AnticheatRepository } from './modules/anticheat/anticheat.repository';
+import { AnticheatService } from './modules/anticheat/anticheat.service';
 import { RedisLoginAttempts } from './modules/auth/auth.attempts';
 import { registerBankEvents } from './modules/bank/bank.events';
 import { BankRepository } from './modules/bank/bank.repository';
@@ -64,7 +67,9 @@ async function bootstrap(): Promise<void> {
   registerInventoryEvents(inventory, characters);
   registerJobEvents(new CourierService(characters), characters);
   registerBankEvents(new BankService(new BankRepository(db), characters), characters);
-  registerAdminEvents(new AdminService(new AdminRepository(db), characters), auth, characters);
+  const anticheat = new AnticheatService(new AnticheatRepository(db));
+  registerAnticheatEvents(anticheat, auth, characters);
+  registerAdminEvents(new AdminService(new AdminRepository(db), characters), auth, characters, anticheat);
   registerAuthEvents(auth, characterEvents.onAuthenticated);
 
   registerShutdown(db, redis, characterEvents.saveAll);
