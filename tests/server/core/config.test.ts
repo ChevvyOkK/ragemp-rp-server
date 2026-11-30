@@ -19,6 +19,18 @@ describe('loadConfig', () => {
     });
   });
 
+  it('leaves the bridge disabled when AMQP_URL is not set', () => {
+    expect(loadConfig(validEnv).amqpUrl).toBeUndefined();
+    expect(loadConfig({ ...validEnv, AMQP_URL: '  ' }).amqpUrl).toBeUndefined();
+  });
+
+  it('reads AMQP_URL and rejects other schemes', () => {
+    expect(loadConfig({ ...validEnv, AMQP_URL: 'amqp://guest:guest@127.0.0.1:5672' }).amqpUrl).toBe(
+      'amqp://guest:guest@127.0.0.1:5672',
+    );
+    expect(() => loadConfig({ ...validEnv, AMQP_URL: 'http://localhost' })).toThrow('AMQP_URL');
+  });
+
   it('defaults the log level to info', () => {
     expect(loadConfig(validEnv).logLevel).toBe('info');
   });

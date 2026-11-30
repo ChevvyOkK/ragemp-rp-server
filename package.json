@@ -24,6 +24,7 @@
     "server": "node scripts/start-server.mjs"
   },
   "dependencies": {
+    "amqplib": "0.10.9",
     "bcryptjs": "^3.0.3",
     "dotenv": "^17.2.3",
     "ioredis": "^5.11.1",
@@ -35,6 +36,7 @@
     "@eslint/js": "^9.39.1",
     "@ragempcommunity/types-client": "2.1.9",
     "@ragempcommunity/types-server": "2.1.9",
+    "@types/amqplib": "0.10.7",
     "@types/node": "^22.19.0",
     "@vitejs/plugin-vue": "^6.0.2",
     "esbuild": "^0.27.0",

@@ -11,6 +11,8 @@ export interface DbConfig {
 export interface Config {
   db: DbConfig;
   redisUrl: string;
+  /** Unset = the Discord bridge is disabled and the game runs without it. */
+  amqpUrl?: string;
   logLevel: LogLevel;
 }
 
@@ -27,6 +29,7 @@ export function loadConfig(env: Env): Config {
       password: required(env, 'DB_PASSWORD'),
     },
     redisUrl: required(env, 'REDIS_URL'),
+    amqpUrl: amqpUrl(env, 'AMQP_URL'),
     logLevel: logLevel(env, 'LOG_LEVEL'),
   };
 }
@@ -50,5 +53,12 @@ function logLevel(env: Env, name: string): LogLevel {
   const raw = env[name]?.trim();
   if (!raw) return 'info';
   if (!isLogLevel(raw)) throw new Error(`Env variable ${name} must be debug|info|warn|error, got "${raw}"`);
+  return raw;
+}
+
+function amqpUrl(env: Env, name: string): string | undefined {
+  const raw = env[name]?.trim();
+  if (!raw) return undefined;
+  if (!/^amqps?:\/\//.test(raw)) throw new Error(`Env variable ${name} must start with amqp:// or amqps://`);
   return raw;
 }
