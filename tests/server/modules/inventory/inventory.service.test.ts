@@ -143,4 +143,54 @@ describe('InventoryService', () => {
     const total = (await inventory.list(B)).reduce((sum, stack) => sum + stack.quantity, 0);
     expect(total).toBe(STARTING_KIT.reduce((sum, item) => sum + item.quantity, 0));
   });
+
+  // A has water x2 in slot 0 and a phone in slot 1 (see beforeEach).
+  describe('move (drag & drop)', () => {
+    it('moves a stack into an empty slot', async () => {
+      expect(await inventory.move(A, 0, 7)).toEqual({ ok: true });
+      expect(await inventory.list(A)).toEqual([
+        { slot: 1, itemKey: 'phone', quantity: 1 },
+        { slot: 7, itemKey: 'water', quantity: 2 },
+      ]);
+    });
+
+    it('swaps two different items', async () => {
+      await inventory.move(A, 0, 1);
+      expect(await inventory.list(A)).toEqual([
+        { slot: 0, itemKey: 'phone', quantity: 1 },
+        { slot: 1, itemKey: 'water', quantity: 2 },
+      ]);
+    });
+
+    it('merges the same item up to maxStack and leaves the rest', async () => {
+      await store.setSlot(A, 2, 'water', 9);
+
+      await inventory.move(A, 0, 2);
+
+      expect(await inventory.list(A)).toEqual([
+        { slot: 0, itemKey: 'water', quantity: 1 },
+        { slot: 1, itemKey: 'phone', quantity: 1 },
+        { slot: 2, itemKey: 'water', quantity: 10 },
+      ]);
+    });
+
+    it('refuses to move from an empty slot', async () => {
+      expect(await inventory.move(A, 5, 6)).toEqual({ ok: false, error: 'empty_slot' });
+    });
+
+    it('never changes the item count', async () => {
+      await store.setSlot(A, 2, 'water', 9);
+      for (const [from, to] of [
+        [0, 2],
+        [2, 0],
+        [1, 3],
+        [3, 0],
+        [0, 4],
+      ] as const) {
+        await inventory.move(A, from, to);
+      }
+      const total = (await inventory.list(A)).reduce((sum, stack) => sum + stack.quantity, 0);
+      expect(total).toBe(12);
+    });
+  });
 });

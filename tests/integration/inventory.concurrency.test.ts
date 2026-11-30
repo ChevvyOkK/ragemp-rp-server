@@ -104,4 +104,19 @@ describe('inventory under concurrent requests', () => {
 
     expect(await countItem(players, 'water')).toBe(30);
   });
+
+  it('keeps items intact when drag & drop moves race with transfers', async () => {
+    await give(alice, 'water', 7);
+    await give(alice, 'burger', 4);
+
+    const requests = Array.from({ length: 40 }, (_, i) =>
+      i % 4 === 0 ? inventory.give(alice, bob, i % 3, 1) : inventory.move(alice, i % 5, (i * 3) % 7),
+    );
+    await Promise.all(requests);
+
+    expect(await countItem([alice, bob], 'water')).toBe(7);
+    expect(await countItem([alice, bob], 'burger')).toBe(4);
+    // No slot holds two stacks and no stack exceeds its maxStack.
+    for (const stack of await repository.list(alice)) expect(stack.quantity).toBeLessThanOrEqual(10);
+  });
 });

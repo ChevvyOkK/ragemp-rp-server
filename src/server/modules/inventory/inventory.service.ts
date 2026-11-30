@@ -26,6 +26,7 @@ export interface InventoryStore {
 type Fail = { ok: false; error: InventoryErrorCode };
 export type UseResult = { ok: true; itemKey: ItemKey; heal: number } | Fail;
 export type MoveResult = { ok: true; itemKey: ItemKey; quantity: number } | Fail;
+export type SlotMoveResult = { ok: true } | Fail;
 
 const fail = (error: InventoryErrorCode): Fail => ({ ok: false, error });
 
@@ -89,6 +90,35 @@ export class InventoryService {
       await tx.setSlot(fromCharacterId, slot, stack.itemKey, stack.quantity - quantity);
       for (const write of writes) await tx.setSlot(toCharacterId, write.slot, write.itemKey, write.quantity);
       return { ok: true, itemKey: stack.itemKey, quantity };
+    });
+  }
+
+  /**
+   * Drag & drop between slots: into an empty slot the stack moves, onto the same item the stacks
+   * merge up to maxStack (the rest stays where it was), onto another item they swap places.
+   */
+  move(characterId: number, fromSlot: number, toSlot: number): Promise<SlotMoveResult> {
+    return this.store.withLockedCharacters([characterId], async (tx) => {
+      const slots = await tx.getSlots(characterId);
+      const source = findSlot(slots, fromSlot);
+      if (!source) return fail('empty_slot');
+      if (fromSlot === toSlot) return { ok: true };
+
+      const target = findSlot(slots, toSlot);
+      if (!target) {
+        await tx.setSlot(characterId, toSlot, source.itemKey, source.quantity);
+        await tx.setSlot(characterId, fromSlot, source.itemKey, 0);
+      } else if (target.itemKey === source.itemKey) {
+        const moved = Math.min(ITEMS[source.itemKey].maxStack - target.quantity, source.quantity);
+        if (moved > 0) {
+          await tx.setSlot(characterId, toSlot, target.itemKey, target.quantity + moved);
+          await tx.setSlot(characterId, fromSlot, source.itemKey, source.quantity - moved);
+        }
+      } else {
+        await tx.setSlot(characterId, toSlot, source.itemKey, source.quantity);
+        await tx.setSlot(characterId, fromSlot, target.itemKey, target.quantity);
+      }
+      return { ok: true };
     });
   }
 
