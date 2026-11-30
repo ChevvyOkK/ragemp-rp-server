@@ -72,6 +72,9 @@ flowchart TB
   Events -->|"player.call"| Client
   Repos --> DB[("MariaDB")]
   Services -->|"лимит попыток входа"| Redis[("Redis")]
+  Services -->|"report, alert, admin, link"| MQ{{"RabbitMQ"}}
+  MQ -->|"report.reply, link.confirmed"| Services
+  MQ <--> Bot["Discord-бот<br/>ragemp-discord-bridge"]
 ```
 
 **Правила слоёв:**
@@ -98,6 +101,7 @@ src/
       admin/       команды, аудит, баны
       jail/        сроки, таймер, побег
       anticheat/   замеры, сверка экономики, алерты
+      bridge/      связь с Discord-ботом через RabbitMQ
   client/          клиентские скрипты RAGE MP
   cef/             Vue-приложение
   shared/          имена событий, типы и правила, общие для сервера, клиента и UI
@@ -108,6 +112,19 @@ docs/              security.md, interview-notes.md
 ```
 
 </details>
+
+## Связь с Discord
+
+Сервер обменивается сообщениями с Discord-ботом ([ragemp-discord-bridge](https://github.com/ChevvyOkK/ragemp-discord-bridge)) через RabbitMQ. Контракт сообщений лежит в репозитории бота.
+
+| Направление | Сообщения                                                                                                                                        |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Игра → бот  | `report.created` (`/report`), `alert.raised` (античит), `admin.action` (команды админов), `link.requested` (`/link`), `report.reply_undelivered` |
+| Бот → игра  | `report.reply`, `report.closed`, `link.confirmed`                                                                                                |
+
+- Модуль [`modules/bridge/`](src/server/modules/bridge/): сообщения собираются и проверяются чистыми функциями, подключение с переподключением и confirm-каналом вынесено в `bridge.connection.ts`.
+- Игра работает и без бота: если `AMQP_URL` не задан, мост выключен; если RabbitMQ недоступен, публикация возвращает `false` и не влияет на игру.
+- Доставка «хотя бы один раз»: обработчики идемпотентны, невалидные сообщения уходят в `dead-letters`. Что именно бот может сделать в игре, описано в [docs/security.md](docs/security.md).
 
 ## Схема БД
 
@@ -124,6 +141,7 @@ erDiagram
   accounts {
     int id PK
     varchar login UK "регистронезависимый"
+    varchar discord_tag "после /link"
     char password_hash "bcrypt"
     tinyint admin_level
   }
@@ -202,14 +220,14 @@ UPDATE accounts SET admin_level = 3 WHERE login = 'твой_логин';
 
 ## Тесты
 
-| Команда                    | Что проверяет                                                                                       |
-| -------------------------- | --------------------------------------------------------------------------------------------------- |
-| `npm test`                 | 201 юнит-тест: правила сервисов, валидаторы, rate limit, гонки на уровне event loop                 |
-| `npm run test:integration` | 39 тестов на MariaDB и Redis (`docker compose`, база `ragemp_test`): дюп, deadlock, журнал, индексы |
-| `npm run lint`             | ESLint, в том числе запрет API Node новее 14 в серверном коде                                       |
-| `npm run typecheck`        | `tsc` для сервера и клиента, `vue-tsc` для CEF                                                      |
+| Команда                    | Что проверяет                                                                                                     |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `npm test`                 | 238 юнит-тестов: правила сервисов, валидаторы, rate limit, мост, гонки на уровне event loop                       |
+| `npm run test:integration` | 44 теста на MariaDB, Redis и RabbitMQ (`docker compose`, база `ragemp_test`): дюп, deadlock, журнал, dead-letters |
+| `npm run lint`             | ESLint, в том числе запрет API Node новее 14 в серверном коде                                                     |
+| `npm run typecheck`        | `tsc` для сервера и клиента, `vue-tsc` для CEF                                                                    |
 
-В CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) всё это идёт на каждый пуш, интеграционные тесты — на service-контейнерах MariaDB и Redis. Тестовую базу локально создаёт скрипт из `docker/mariadb/` при первом создании тома; если том был раньше, выполни `docker compose down -v`.
+В CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) всё это идёт на каждый пуш, интеграционные тесты — на service-контейнерах MariaDB, Redis и RabbitMQ. Тестовую базу локально создаёт скрипт из `docker/mariadb/` при первом создании тома; если том был раньше, выполни `docker compose down -v`.
 
 Примеры того, что проверяется на настоящей базе:
 
