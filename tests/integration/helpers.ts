@@ -48,6 +48,16 @@ const APPEARANCE: Appearance = {
 
 let sequence = 0;
 
+// The number in base 26 written with letters (1 -> "b", 26 -> "ba"): unique per character, and
+// character names allow letters only (NAME_PATTERN).
+function letters(n: number): string {
+  let result = '';
+  for (let rest = n; rest > 0; rest = Math.floor(rest / 26)) {
+    result = String.fromCharCode(97 + (rest % 26)) + result;
+  }
+  return result;
+}
+
 /** Inserts an account with a character and returns the character id. */
 export async function createCharacter(db: Db): Promise<number> {
   sequence++;
@@ -57,7 +67,7 @@ export async function createCharacter(db: Db): Promise<number> {
   const created = await new CharacterRepository(db).create({
     accountId,
     firstName: 'Test',
-    lastName: `Player${sequence}`,
+    lastName: `Player${letters(sequence)}`,
     gender: 'male',
     appearance: APPEARANCE,
     position: DEFAULT_SPAWN,
