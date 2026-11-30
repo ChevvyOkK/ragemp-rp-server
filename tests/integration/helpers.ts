@@ -28,6 +28,7 @@ export function createTestRedis(): Redis {
 
 // Children first: foreign keys forbid deleting a parent row that still has children.
 export async function resetDatabase(db: Db): Promise<void> {
+  await db.deleteFrom('anticheat_alerts').execute();
   await db.deleteFrom('admin_audit').execute();
   await db.deleteFrom('bans').execute();
   await db.deleteFrom('money_transactions').execute();

@@ -72,6 +72,15 @@ export interface MoneyTransactionsTable {
   created_at: Generated<Date>;
 }
 
+export interface AnticheatAlertsTable {
+  id: Generated<number>;
+  character_id: number | null;
+  player_name: string;
+  type: string;
+  details: ColumnType<Record<string, unknown>, string, never>;
+  created_at: Generated<Date>;
+}
+
 export interface Database {
   accounts: AccountsTable;
   characters: CharactersTable;
@@ -79,4 +88,5 @@ export interface Database {
   bans: BansTable;
   admin_audit: AdminAuditTable;
   money_transactions: MoneyTransactionsTable;
+  anticheat_alerts: AnticheatAlertsTable;
 }
