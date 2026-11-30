@@ -19,6 +19,7 @@ export const ADMIN_VEHICLES = [
 export type AdminVehicle = (typeof ADMIN_VEHICLES)[number];
 
 export const MAX_BAN_HOURS = 24 * 365;
+export const MAX_JAIL_MINUTES = 12 * 60;
 const MAX_REASON_LENGTH = 200;
 // Slightly beyond the GTA V map in every direction.
 const MAP_LIMIT = 10000;
@@ -91,6 +92,22 @@ export function parseBan(args: string[]): Parsed<{ playerId: number; hours: numb
     return { ok: false, usage };
   }
   return { ok: true, value: { playerId, hours, reason } };
+}
+
+export function parseJail(args: string[]): Parsed<{ playerId: number; minutes: number; reason: string }> {
+  const usage = `/jail [id игрока] [минуты, 1–${MAX_JAIL_MINUTES}] [причина]`;
+  const playerId = parseInteger(args[0]);
+  const minutes = parseInteger(args[1]);
+  const reason = parseReason(args.slice(2));
+  if (playerId === null || minutes === null || minutes < 1 || minutes > MAX_JAIL_MINUTES || reason === null) {
+    return { ok: false, usage };
+  }
+  return { ok: true, value: { playerId, minutes, reason } };
+}
+
+export function parseUnjail(args: string[]): Parsed<{ playerId: number }> {
+  const playerId = args.length === 1 ? parseInteger(args[0]) : null;
+  return playerId === null ? { ok: false, usage: '/unjail [id игрока]' } : { ok: true, value: { playerId } };
 }
 
 // Digits only: rejects "-1", "1e3", "0x10" and " 5" that Number() would happily accept.

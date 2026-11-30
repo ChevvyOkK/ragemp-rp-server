@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_BAN_HOURS,
+  MAX_JAIL_MINUTES,
   parseBan,
   parseGiveMoney,
+  parseJail,
   parseKick,
   parseTp,
+  parseUnjail,
   parseVeh,
 } from '../../../../src/server/modules/admin/admin.commands';
 
@@ -73,5 +76,27 @@ describe('parseKick and parseBan', () => {
   it('caps the ban length and the reason length', () => {
     expect(parseBan(['4', String(MAX_BAN_HOURS + 1), 'x']).ok).toBe(false);
     expect(parseKick(['4', 'x'.repeat(201)]).ok).toBe(false);
+  });
+});
+
+describe('parseJail and parseUnjail', () => {
+  it('parses id, minutes and reason', () => {
+    expect(parseJail(words('4 30 non RP'))).toEqual({
+      ok: true,
+      value: { playerId: 4, minutes: 30, reason: 'non RP' },
+    });
+    expect(parseUnjail(['4'])).toEqual({ ok: true, value: { playerId: 4 } });
+  });
+
+  it.each(['4 0 x', `4 ${MAX_JAIL_MINUTES + 1} x`, '4 -5 x', '4 30', 'x 30 reason'])(
+    'rejects "%s"',
+    (text) => {
+      expect(parseJail(words(text)).ok).toBe(false);
+    },
+  );
+
+  it('rejects anything but a single id for unjail', () => {
+    expect(parseUnjail([]).ok).toBe(false);
+    expect(parseUnjail(['4', '5']).ok).toBe(false);
   });
 });

@@ -4,6 +4,7 @@ import {
   type AdminStore,
   type AuditEntry,
   type NewBan,
+  type NewSentence,
   type Target,
 } from '../../../../src/server/modules/admin/admin.service';
 import type { Session } from '../../../../src/server/modules/auth/auth.service';
@@ -26,6 +27,25 @@ class FakeStore implements AdminStore {
   async ban(entry: AuditEntry, ban: NewBan) {
     this.audits.push(entry);
     this.bans.push(ban);
+  }
+
+  readonly jailed = new Set<number>();
+
+  async jail(entry: AuditEntry, sentence: NewSentence) {
+    this.audits.push(entry);
+    this.jailed.add(sentence.characterId);
+    return {
+      id: 1,
+      characterId: sentence.characterId,
+      remainingSeconds: sentence.minutes * 60,
+      reason: sentence.reason,
+    };
+  }
+
+  async unjail(entry: AuditEntry, characterId: number) {
+    if (!this.jailed.delete(characterId)) return false;
+    this.audits.push(entry);
+    return true;
   }
 }
 
@@ -129,5 +149,27 @@ describe('AdminService', () => {
       error: 'invalid_amount',
     });
     expect(store.audits).toEqual([]);
+  });
+
+  it('jails for minutes turned into seconds, with an audit entry', async () => {
+    const result = await service.jail(admin(1), player, 15, 'DM');
+
+    expect(result).toEqual({
+      ok: true,
+      value: { id: 1, characterId: 500, remainingSeconds: 900, reason: 'DM' },
+    });
+    expect(store.audits[0]).toMatchObject({ action: 'jail', targetAccountId: 50, details: { minutes: 15 } });
+  });
+
+  it('does not let a moderator jail an equal or higher admin', async () => {
+    const peer = { ...player, adminLevel: 1 };
+    expect(await service.jail(admin(1), peer, 15, 'DM')).toEqual({ ok: false, error: 'target_protected' });
+  });
+
+  it('unjails only a jailed player, auditing it', async () => {
+    expect(await service.unjail(admin(1), player)).toEqual({ ok: false, error: 'not_jailed' });
+    await service.jail(admin(1), player, 15, 'DM');
+    expect(await service.unjail(admin(1), player)).toEqual({ ok: true, value: undefined });
+    expect(store.audits.map((audit) => audit.action)).toEqual(['jail', 'unjail']);
   });
 });

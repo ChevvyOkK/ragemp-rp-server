@@ -1,9 +1,10 @@
 import type { MoneyKind } from '../../../shared/character';
 import type { Session } from '../auth/auth.service';
 import { isValidPayment, type Balance, type BalanceCache } from '../character/character.service';
+import type { Sentence } from '../jail/jail.service';
 
 // Minimum admin level per command. Levels live in accounts.admin_level.
-export const COMMAND_LEVELS = { tp: 1, kick: 1, veh: 2, ban: 2, givemoney: 3 } as const;
+export const COMMAND_LEVELS = { tp: 1, kick: 1, jail: 1, unjail: 1, veh: 2, ban: 2, givemoney: 3 } as const;
 export type AdminCommand = keyof typeof COMMAND_LEVELS;
 
 export interface AuditEntry {
@@ -26,6 +27,10 @@ export interface AdminStore {
   audit(entry: AuditEntry): Promise<void>;
   giveMoney(entry: AuditEntry, characterId: number, kind: MoneyKind, amount: number): Promise<Balance>;
   ban(entry: AuditEntry, ban: NewBan): Promise<void>;
+  /** Replaces the character's active sentence, if any. */
+  jail(entry: AuditEntry, sentence: NewSentence): Promise<Sentence>;
+  /** Returns false when the character had no active sentence. */
+  unjail(entry: AuditEntry, characterId: number): Promise<boolean>;
 }
 
 /** Who an action is aimed at. accountId is null for a player who hasn't logged in yet. */
@@ -35,7 +40,13 @@ export interface Target {
   name: string;
 }
 
-export type AdminErrorCode = 'no_permission' | 'target_protected' | 'invalid_amount';
+export type AdminErrorCode = 'no_permission' | 'target_protected' | 'invalid_amount' | 'not_jailed';
+
+export interface NewSentence {
+  characterId: number;
+  minutes: number;
+  reason: string;
+}
 type Fail = { ok: false; error: AdminErrorCode };
 export type AdminResult<T = undefined> = { ok: true; value: T } | Fail;
 
@@ -93,6 +104,35 @@ export class AdminService {
     const ban: NewBan = { accountId: target.accountId, reason, expiresAt };
     await this.store.ban(entry(admin, 'ban', target.accountId, { name: target.name, hours, reason }), ban);
     return done(ban);
+  }
+
+  async jail(
+    admin: Session,
+    target: Target & { characterId: number },
+    minutes: number,
+    reason: string,
+  ): Promise<AdminResult<Sentence>> {
+    if (!this.can(admin, 'jail')) return fail('no_permission');
+    if (!this.canTarget(admin, target)) return fail('target_protected');
+
+    const details = { name: target.name, characterId: target.characterId, minutes, reason };
+    const sentence = await this.store.jail(entry(admin, 'jail', target.accountId, details), {
+      characterId: target.characterId,
+      minutes,
+      reason,
+    });
+    return done(sentence);
+  }
+
+  async unjail(admin: Session, target: Target & { characterId: number }): Promise<AdminResult> {
+    if (!this.can(admin, 'unjail')) return fail('no_permission');
+
+    const details = { name: target.name, characterId: target.characterId };
+    const released = await this.store.unjail(
+      entry(admin, 'unjail', target.accountId, details),
+      target.characterId,
+    );
+    return released ? done(undefined) : fail('not_jailed');
   }
 
   async giveMoney(
