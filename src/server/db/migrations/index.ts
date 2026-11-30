@@ -5,6 +5,7 @@ import { inventoryMigration } from './2026-11-22-01-inventory';
 import { adminMigration } from './2026-11-23-01-admin';
 import { moneyLedgerMigration } from './2026-11-30-01-money-ledger';
 import { anticheatMigration } from './2026-11-30-02-anticheat';
+import { jailMigration } from './2026-11-30-03-jail';
 
 // Explicit registry instead of Kysely's FileMigrationProvider: no dynamic import() of file paths,
 // so it behaves the same under tsx, in a bundle and with Windows paths.
@@ -16,4 +17,5 @@ export const migrations: Record<string, Migration> = {
   '2026-11-23-01-admin': adminMigration,
   '2026-11-30-01-money-ledger': moneyLedgerMigration,
   '2026-11-30-02-anticheat': anticheatMigration,
+  '2026-11-30-03-jail': jailMigration,
 };

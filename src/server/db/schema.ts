@@ -81,6 +81,17 @@ export interface AnticheatAlertsTable {
   created_at: Generated<Date>;
 }
 
+export interface JailSentencesTable {
+  id: Generated<number>;
+  character_id: number;
+  admin_account_id: number | null;
+  reason: string;
+  minutes: number;
+  remaining_seconds: number;
+  created_at: Generated<Date>;
+  released_at: Date | null;
+}
+
 export interface Database {
   accounts: AccountsTable;
   characters: CharactersTable;
@@ -89,4 +100,5 @@ export interface Database {
   admin_audit: AdminAuditTable;
   money_transactions: MoneyTransactionsTable;
   anticheat_alerts: AnticheatAlertsTable;
+  jail_sentences: JailSentencesTable;
 }
