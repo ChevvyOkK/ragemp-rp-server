@@ -10,6 +10,7 @@ export interface AccountsTable {
   created_at: Generated<Date>;
   last_login_at: Date | null;
   admin_level: Generated<number>;
+  discord_tag: string | null;
 }
 
 export interface CharactersTable {
