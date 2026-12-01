@@ -19,10 +19,7 @@ export function createPlayerDirectory(
   characters: CharacterService,
   jail?: { imprison(player: PlayerMp, sentence: Sentence): void; free(player: PlayerMp): void },
 ): PlayerDirectory {
-  function forEachMatch(
-    matches: (player: PlayerMp) => boolean,
-    action: (player: PlayerMp) => void,
-  ): boolean {
+  function forEachMatch(matches: (player: PlayerMp) => boolean, action: (player: PlayerMp) => void): boolean {
     let found = false;
     mp.players.forEach((player) => {
       if (!matches(player)) return;
