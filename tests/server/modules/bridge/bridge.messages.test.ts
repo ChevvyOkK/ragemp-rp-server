@@ -95,6 +95,16 @@ describe('parseToGame', () => {
       envelope('report.reply', reply),
       envelope('report.closed', { reportId: 7, characterId: 3, adminName: 'Admin' }),
       envelope('link.confirmed', { accountId: 5, discordTag: 'ivan#0001' }),
+      envelope('admin.kick', { accountId: 5, adminLogin: 'chief', reason: 'AFK' }),
+      envelope('admin.ban', { accountId: 5, adminLogin: 'chief', reason: 'Cheats', expiresAt: null }),
+      envelope('admin.jail', {
+        accountId: 5,
+        characterId: 3,
+        adminLogin: 'mod',
+        minutes: 30,
+        reason: 'DM',
+      }),
+      envelope('admin.unjail', { accountId: 5, characterId: 3, adminLogin: 'mod' }),
     ];
     for (const message of messages) expect(parseToGame(message)).toEqual(message);
   });

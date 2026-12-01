@@ -33,7 +33,7 @@ import { InventoryRepository } from './modules/inventory/inventory.repository';
 import { InventoryService } from './modules/inventory/inventory.service';
 import { registerJailEvents } from './modules/jail/jail.events';
 import { JailRepository } from './modules/jail/jail.repository';
-import { JailService } from './modules/jail/jail.service';
+import { JailService, type Sentence } from './modules/jail/jail.service';
 import { registerJobEvents } from './modules/jobs/jobs.events';
 import { CourierService } from './modules/jobs/jobs.service';
 
@@ -74,7 +74,7 @@ async function bootstrap(): Promise<void> {
   const anticheat = new AnticheatService(new AnticheatRepository(db));
   const jailEvents = registerJailEvents(new JailService(new JailRepository(db)), anticheat);
   const characterEvents = registerCharacterEvents(characters, auth, inventory, jailEvents.onSpawned);
-  const bridge = startBridge(config.amqpUrl, db, auth, characters);
+  const bridge = startBridge(config.amqpUrl, db, auth, characters, jailEvents);
   registerInventoryEvents(inventory, characters);
   registerJobEvents(new CourierService(characters), characters);
   registerBankEvents(new BankService(new BankRepository(db), characters), characters);
@@ -100,6 +100,7 @@ function startBridge(
   db: Db,
   auth: AuthService,
   characters: CharacterService,
+  jailEvents: { imprison(player: PlayerMp, sentence: Sentence): void; free(player: PlayerMp): void },
 ): { publisher: Publisher; close(): Promise<void> } {
   if (!amqpUrl) {
     log.info('AMQP_URL is not set: the Discord bridge is disabled');
@@ -109,7 +110,7 @@ function startBridge(
   // The service publishes through the connection (undelivered replies) and the connection feeds the service.
   const service = new BridgeService(
     new BridgeRepository(db),
-    createPlayerDirectory(auth, characters),
+    createPlayerDirectory(auth, characters, jailEvents),
     connection,
   );
   connection.start((message) => service.handle(message));

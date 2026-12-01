@@ -35,7 +35,14 @@ export type ToBridgeMessage =
 export type ToGameMessage =
   | Envelope<'report.reply', { reportId: number; characterId: number; adminName: string; text: string }>
   | Envelope<'report.closed', { reportId: number; characterId: number; adminName: string }>
-  | Envelope<'link.confirmed', { accountId: number; discordTag: string }>;
+  | Envelope<'link.confirmed', { accountId: number; discordTag: string }>
+  | Envelope<'admin.kick', { accountId: number; adminLogin: string; reason: string }>
+  | Envelope<'admin.ban', { accountId: number; adminLogin: string; reason: string; expiresAt: string | null }>
+  | Envelope<
+      'admin.jail',
+      { accountId: number; characterId: number; adminLogin: string; minutes: number; reason: string }
+    >
+  | Envelope<'admin.unjail', { accountId: number; characterId: number; adminLogin: string }>;
 
 export type PayloadOf<Type extends ToBridgeMessage['type']> = Extract<
   ToBridgeMessage,
@@ -48,6 +55,8 @@ export const LINK_CODE_TTL_MS = 10 * 60 * 1000;
 // Same limits as the contract: a message the bot would dead-letter is not worth sending.
 const MAX_NAME_LENGTH = 64;
 const MAX_ALERT_TYPE_LENGTH = 32;
+const MAX_REASON_LENGTH = 200;
+const MAX_JAIL_MINUTES = 1440;
 
 /** Pure: the id and timestamp come from the caller, so tests can pin them. */
 export function createMessage<Type extends ToBridgeMessage['type']>(
@@ -158,6 +167,27 @@ const isClosed = envelope(
   obj({ reportId: positive, characterId: positive, adminName: name }),
 );
 const isLinkConfirmed = envelope('link.confirmed', obj({ accountId: positive, discordTag: name }));
+const reason = str(1, MAX_REASON_LENGTH);
+const nullableAt: Check<string | null> = (value): value is string | null => value === null || at(value);
+const isAdminKick = envelope('admin.kick', obj({ accountId: positive, adminLogin: name, reason }));
+const isAdminBan = envelope(
+  'admin.ban',
+  obj({ accountId: positive, adminLogin: name, reason, expiresAt: nullableAt }),
+);
+const isAdminJail = envelope(
+  'admin.jail',
+  obj({
+    accountId: positive,
+    characterId: positive,
+    adminLogin: name,
+    minutes: int(1, MAX_JAIL_MINUTES),
+    reason,
+  }),
+);
+const isAdminUnjail = envelope(
+  'admin.unjail',
+  obj({ accountId: positive, characterId: positive, adminLogin: name }),
+);
 
 /** Returns undefined for anything that is not a well-formed game-direction message. */
 export function parseToGame(value: unknown): ToGameMessage | undefined {
@@ -169,6 +199,14 @@ export function parseToGame(value: unknown): ToGameMessage | undefined {
       return isClosed(value) ? value : undefined;
     case 'link.confirmed':
       return isLinkConfirmed(value) ? value : undefined;
+    case 'admin.kick':
+      return isAdminKick(value) ? value : undefined;
+    case 'admin.ban':
+      return isAdminBan(value) ? value : undefined;
+    case 'admin.jail':
+      return isAdminJail(value) ? value : undefined;
+    case 'admin.unjail':
+      return isAdminUnjail(value) ? value : undefined;
     default:
       return undefined;
   }

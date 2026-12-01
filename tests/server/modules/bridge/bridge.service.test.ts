@@ -14,6 +14,9 @@ const reply = (n = 1): ToGameMessage => ({
 });
 
 describe('BridgeService', () => {
+  let kicked: Array<[number, string]>;
+  let jailed: Array<[number, number, string]>;
+  let unjailed: number[];
   let tags: Array<[number, string]>;
   let shown: string[];
   let published: Array<{ type: string; payload: unknown }>;
@@ -22,6 +25,9 @@ describe('BridgeService', () => {
   let service: BridgeService;
 
   beforeEach(() => {
+    kicked = [];
+    jailed = [];
+    unjailed = [];
     tags = [];
     shown = [];
     published = [];
@@ -35,6 +41,18 @@ describe('BridgeService', () => {
     const players: PlayerDirectory = {
       notifyCharacter: (id, text) => show(online.characters.has(id), text),
       notifyAccount: (id, text) => show(online.accounts.has(id), text),
+      kickAccount: (id, reason) => {
+        if (online.accounts.has(id)) kicked.push([id, reason]);
+        return online.accounts.has(id);
+      },
+      jailCharacter: (id, minutes, reason) => {
+        if (online.characters.has(id)) jailed.push([id, minutes, reason]);
+        return online.characters.has(id);
+      },
+      unjailCharacter: (id) => {
+        if (online.characters.has(id)) unjailed.push(id);
+        return online.characters.has(id);
+      },
     };
     const publisher: Publisher = {
       publish: (type, payload) => {
@@ -133,5 +151,45 @@ describe('BridgeService', () => {
       payload: { accountId: 5, discordTag: 'ivan' },
     });
     expect(shown).toEqual(['Аккаунт привязан к Discord: ivan']);
+  });
+
+  it('executes admin.kick, admin.ban, admin.jail, and admin.unjail idempotently', async () => {
+    await service.handle({
+      id: idOf(10),
+      type: 'admin.kick',
+      at: AT,
+      payload: { accountId: 5, adminLogin: 'chief', reason: 'AFK' },
+    });
+    await service.handle({
+      id: idOf(10),
+      type: 'admin.kick',
+      at: AT,
+      payload: { accountId: 5, adminLogin: 'chief', reason: 'AFK' },
+    });
+    expect(kicked).toEqual([[5, 'Кик (chief): AFK']]);
+
+    await service.handle({
+      id: idOf(11),
+      type: 'admin.ban',
+      at: AT,
+      payload: { accountId: 5, adminLogin: 'chief', reason: 'Cheats', expiresAt: null },
+    });
+    expect(kicked).toHaveLength(2);
+
+    await service.handle({
+      id: idOf(12),
+      type: 'admin.jail',
+      at: AT,
+      payload: { accountId: 5, characterId: 3, adminLogin: 'mod', minutes: 15, reason: 'VDM' },
+    });
+    expect(jailed).toEqual([[3, 15, 'VDM']]);
+
+    await service.handle({
+      id: idOf(13),
+      type: 'admin.unjail',
+      at: AT,
+      payload: { accountId: 5, characterId: 3, adminLogin: 'mod' },
+    });
+    expect(unjailed).toEqual([3]);
   });
 });

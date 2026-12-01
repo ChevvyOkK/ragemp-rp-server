@@ -3,6 +3,7 @@ import { notify } from '../../core/notify';
 import { createPlayerLimiter, describePlayer } from '../../core/remote';
 import type { AuthService } from '../auth/auth.service';
 import type { CharacterService } from '../character/character.service';
+import type { Sentence } from '../jail/jail.service';
 import type { Publisher } from './bridge.connection';
 import { fitName, linkPayload, parseReportText, randomLinkCode } from './bridge.messages';
 import type { PlayerDirectory } from './bridge.service';
@@ -13,22 +14,56 @@ const REPORT_RATE_LIMIT = { limit: 1, windowMs: 30 * 1000 };
 const LINK_RATE_LIMIT = { limit: 1, windowMs: 60 * 1000 };
 const UNAVAILABLE = 'Связь с Discord сейчас недоступна, попробуйте позже';
 
-export function createPlayerDirectory(auth: AuthService, characters: CharacterService): PlayerDirectory {
-  function notifyWhere(matches: (player: PlayerMp) => boolean, text: string): boolean {
+export function createPlayerDirectory(
+  auth: AuthService,
+  characters: CharacterService,
+  jail?: { imprison(player: PlayerMp, sentence: Sentence): void; free(player: PlayerMp): void },
+): PlayerDirectory {
+  function forEachMatch(
+    matches: (player: PlayerMp) => boolean,
+    action: (player: PlayerMp) => void,
+  ): boolean {
     let found = false;
     mp.players.forEach((player) => {
       if (!matches(player)) return;
       found = true;
-      notify(player, 'info', text);
+      action(player);
     });
     return found;
   }
 
   return {
     notifyCharacter: (characterId, text) =>
-      notifyWhere((player) => characters.get(player.id)?.id === characterId, text),
+      forEachMatch(
+        (player) => characters.get(player.id)?.id === characterId,
+        (player) => notify(player, 'info', text),
+      ),
     notifyAccount: (accountId, text) =>
-      notifyWhere((player) => auth.getSession(player.id)?.accountId === accountId, text),
+      forEachMatch(
+        (player) => auth.getSession(player.id)?.accountId === accountId,
+        (player) => notify(player, 'info', text),
+      ),
+    kickAccount: (accountId, reason) =>
+      forEachMatch(
+        (player) => auth.getSession(player.id)?.accountId === accountId,
+        (player) => player.kick(reason),
+      ),
+    jailCharacter: (characterId, minutes, reason) =>
+      forEachMatch(
+        (player) => characters.get(player.id)?.id === characterId,
+        (player) =>
+          jail?.imprison(player, {
+            id: 0,
+            characterId,
+            remainingSeconds: minutes * 60,
+            reason,
+          }),
+      ),
+    unjailCharacter: (characterId) =>
+      forEachMatch(
+        (player) => characters.get(player.id)?.id === characterId,
+        (player) => jail?.free(player),
+      ),
   };
 }
 

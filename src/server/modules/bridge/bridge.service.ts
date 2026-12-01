@@ -6,10 +6,13 @@ export interface BridgeStore {
   setDiscordTag(accountId: number, discordTag: string): Promise<void>;
 }
 
-/** The online players, as far as the bridge needs them. Both return false when nobody matched. */
+/** The online players, as far as the bridge needs them. All return false when nobody matched. */
 export interface PlayerDirectory {
   notifyCharacter(characterId: number, text: string): boolean;
   notifyAccount(accountId: number, text: string): boolean;
+  kickAccount(accountId: number, reason: string): boolean;
+  jailCharacter(characterId: number, minutes: number, reason: string): boolean;
+  unjailCharacter(characterId: number): boolean;
 }
 
 // How many message ids to remember for redelivery detection. A redelivery follows a crash or a
@@ -50,6 +53,30 @@ export class BridgeService {
         await this.store.setDiscordTag(accountId, discordTag);
         if (this.alreadyHandled(message.id)) return;
         this.players.notifyAccount(accountId, `Аккаунт привязан к Discord: ${discordTag}`);
+        return;
+      }
+      case 'admin.kick': {
+        const { accountId, adminLogin, reason } = message.payload;
+        if (this.alreadyHandled(message.id)) return;
+        this.players.kickAccount(accountId, `Кик (${adminLogin}): ${reason}`);
+        return;
+      }
+      case 'admin.ban': {
+        const { accountId, adminLogin, reason } = message.payload;
+        if (this.alreadyHandled(message.id)) return;
+        this.players.kickAccount(accountId, `Бан (${adminLogin}): ${reason}`);
+        return;
+      }
+      case 'admin.jail': {
+        const { characterId, minutes, reason } = message.payload;
+        if (this.alreadyHandled(message.id)) return;
+        this.players.jailCharacter(characterId, minutes, reason);
+        return;
+      }
+      case 'admin.unjail': {
+        const { characterId } = message.payload;
+        if (this.alreadyHandled(message.id)) return;
+        this.players.unjailCharacter(characterId);
         return;
       }
     }
