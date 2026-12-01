@@ -22,7 +22,8 @@ import { adminActionPayload } from './modules/bridge/bridge.messages';
 import { BridgeRepository } from './modules/bridge/bridge.repository';
 import { BridgeService } from './modules/bridge/bridge.service';
 import { registerAuthEvents } from './modules/auth/auth.events';
-import { createBcryptHasher } from './modules/auth/auth.password';
+import { Worker } from 'worker_threads';
+import { createBcryptHasher, createPooledHasher, type HashWorker } from './modules/auth/auth.password';
 import { AccountRepository } from './modules/auth/auth.repository';
 import { AuthService } from './modules/auth/auth.service';
 import { registerCharacterEvents } from './modules/character/character.events';
@@ -41,6 +42,8 @@ const log = createLogger('server');
 
 // ~100 ms per hash in pure JS: slow enough for offline brute force, fast enough for a login screen.
 const BCRYPT_ROUNDS = 10;
+// Two threads keep logins off the main thread without starving the host of cores.
+const HASH_THREADS = 2;
 
 // Keep players out until DB and Redis are connected and all handlers are registered.
 mp.events.delayInitialization = true;
@@ -67,7 +70,13 @@ async function bootstrap(): Promise<void> {
   const auth = new AuthService(
     new AccountRepository(db),
     new RedisLoginAttempts(redis),
-    createBcryptHasher(BCRYPT_ROUNDS),
+    createPooledHasher(
+      // Built next to this bundle by scripts/build.mjs.
+      () => new Worker(path.join(__dirname, 'bcrypt-worker.js')) as unknown as HashWorker,
+      HASH_THREADS,
+      BCRYPT_ROUNDS,
+      createBcryptHasher(BCRYPT_ROUNDS),
+    ),
   );
   const characters = new CharacterService(new CharacterRepository(db));
   const inventory = new InventoryService(new InventoryRepository(db));
