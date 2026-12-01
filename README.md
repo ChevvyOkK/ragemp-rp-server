@@ -270,7 +270,7 @@ UPDATE accounts SET admin_level = 3 WHERE login = 'твой_логин';
 
 | Команда                    | Что проверяет                                                                                                     |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `npm test`                 | 244 юнит-теста: правила сервисов, валидаторы, rate limit, мост, гонки на уровне event loop                       |
+| `npm test`                 | 244 юнит-теста: правила сервисов, валидаторы, rate limit, мост, гонки на уровне event loop                        |
 | `npm run test:integration` | 44 теста на MariaDB, Redis и RabbitMQ (`docker compose`, база `ragemp_test`): дюп, deadlock, журнал, dead-letters |
 | `npm run lint`             | ESLint, в том числе запрет API Node новее 14 в серверном коде                                                     |
 | `npm run typecheck`        | `tsc` для сервера и клиента, `vue-tsc` для CEF                                                                    |
