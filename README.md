@@ -1,96 +1,87 @@
-<div align="center">
+English · [Русский](README.ru.md)
 
-# RAGE MP RP-сервер
+# RAGE MP RP server
 
-**Ролевой сервер для GTA V на RAGE MP: сервер не доверяет клиенту, деньги и предметы не дюпаются.**
+**A role-play server for GTA V on RAGE MP: the server does not trust the client, and money and items cannot be duplicated.**
 
 [![CI](https://github.com/ChevvyOkK/ragemp-rp-server/actions/workflows/ci.yml/badge.svg)](https://github.com/ChevvyOkK/ragemp-rp-server/actions/workflows/ci.yml)
-![Node.js](https://img.shields.io/badge/Node.js-14%20target%20%7C%2022%20dev-339933?logo=nodedotjs&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?logo=typescript&logoColor=white)
-![MariaDB](https://img.shields.io/badge/MariaDB-11.4-003545?logo=mariadb&logoColor=white)
-![Redis](https://img.shields.io/badge/Redis-7.4-dc382d?logo=redis&logoColor=white)
-![RabbitMQ](https://img.shields.io/badge/RabbitMQ-bridge-ff6600?logo=rabbitmq&logoColor=white)
-![Vue](https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&logoColor=white)
-![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 
-</div>
+A role-play server for [RAGE Multiplayer](https://rage.mp) (GTA V) on Node.js and TypeScript: MariaDB through the Kysely SQL builder, Redis, a Vue 3 interface in CEF. Stack: Node.js (14 target, 22 for development), TypeScript 5.9, MariaDB 11.4, Redis 7.4, RabbitMQ, Vue 3. License: MIT.
 
-Ролевой сервер для [RAGE Multiplayer](https://rage.mp) (GTA V) на Node.js и TypeScript: MariaDB через SQL-билдер Kysely, Redis, интерфейс на Vue 3 в CEF.
+The main idea is that **the server does not trust the client.** Money, items, job pay, admin rights and punishment terms are decided and stored by the server. The client only sends intentions ("use slot 3", "I am in place"), and each of them passes a rate limit and a check of types and ranges. The protection of the economy against duplication and races is proven by tests on a real MariaDB.
 
-Главная идея — **сервер не доверяет клиенту.** Деньги, предметы, оплата работы, права админа и сроки наказаний решает и хранит сервер. Клиент присылает только намерения («использовать слот 3», «я на месте»), и каждое из них проходит лимит частоты и проверку типов и диапазонов. Защита экономики от дюпа и гонок доказана тестами на настоящей MariaDB.
+## Summary
 
-## Кратко
+- **8 game systems:** login, character, inventory, courier job, bank, admin, jail, server-side anticheat.
+- **Architecture `events → service → repository`.** The event layer is thin, the business logic does not depend on `mp` and is covered by unit tests, SQL lives in the repositories.
+- **244 unit tests and 44 integration tests** on MariaDB 11.4, Redis 7.4 and RabbitMQ. They run in GitHub Actions on every push.
+- **bcrypt off the main thread.** Password hashing runs in a pool of two worker threads and falls back to the main thread if the threads fail. The bottleneck was found by the [rp-loadtest](https://github.com/ChevvyOkK/rp-loadtest) load test: with bcrypt on the main thread the p95 of all gameplay calls was 190 ms, off it, less than 5 ms.
+- **Money and items cannot be duplicated.** Parallel transfers, bank transfers and item use run in transactions with `SELECT ... FOR UPDATE`; the tests send dozens of requests at once and check that nothing appeared from nowhere.
+- **Every dollar is traceable.** All balance changes are written to a journal, and the server regularly reconciles the journal with the balances.
+- **Discord integration** through RabbitMQ: reports, anticheat alerts, account linking. The bot lives in a separate repository: [ragemp-discord-bridge](https://github.com/ChevvyOkK/ragemp-discord-bridge).
 
-- **8 игровых систем:** вход, персонаж, инвентарь, работа курьера, банк, админка, тюрьма, серверный античит.
-- **Архитектура `events → service → repository`.** Слой событий тонкий, бизнес-логика не зависит от `mp` и покрыта юнит-тестами, SQL живёт в репозиториях.
-- **244 юнит-теста и 44 интеграционных** на MariaDB 11.4, Redis 7.4 и RabbitMQ. Гоняются в GitHub Actions на каждый пуш.
-- **bcrypt вне основного потока.** Хеширование паролей идёт в пуле из двух worker threads, при сбое потоков возвращается в основной поток. Узкое место нашёл нагрузочный тест [rp-loadtest](https://github.com/ChevvyOkK/rp-loadtest): с bcrypt в основном потоке p95 всех игровых вызовов был 190 мс, вне его — меньше 5 мс.
-- **Деньги и предметы не дюпаются.** Параллельные передачи, переводы и использование предметов идут в транзакциях с `SELECT ... FOR UPDATE`; тесты шлют десятки запросов одновременно и проверяют, что ничего не появилось из ниоткуда.
-- **Каждый доллар прослеживается.** Все изменения баланса пишутся в журнал, и сервер регулярно сверяет журнал с балансами.
-- **Связь с Discord** через RabbitMQ: репорты, алерты античита, привязка аккаунта. Бот живёт в отдельном репозитории: [ragemp-discord-bridge](https://github.com/ChevvyOkK/ragemp-discord-bridge).
+Attack vectors and defenses: [docs/security.md](docs/security.md) (in Russian). A walk through the decisions in the form "tech lead question, answer": [docs/interview-notes.md](docs/interview-notes.md) (in Russian).
 
-Векторы атак и защита: [docs/security.md](docs/security.md). Разбор решений в формате «вопрос техлида — ответ»: [docs/interview-notes.md](docs/interview-notes.md).
+## Contents
 
-## Содержание
+- [Features](#features)
+- [Screens](#screens)
+- [Architecture](#architecture)
+- [Key decisions and protection](#key-decisions-and-protection)
+- [Running](#running)
+- [Tests](#tests)
+- [Project layout](#project-layout)
+- [Documentation](#documentation)
+- [Related projects](#related-projects)
+- [License](#license)
 
-- [Возможности](#возможности)
-- [Экраны](#экраны)
-- [Архитектура](#архитектура)
-- [Ключевые решения и защита](#ключевые-решения-и-защита)
-- [Запуск](#запуск)
-- [Тесты](#тесты)
-- [Структура проекта](#структура-проекта)
-- [Документация](#документация)
-- [Связанные проекты](#связанные-проекты)
-- [Лицензия](#лицензия)
+## Features
 
-## Возможности
+| System        | What it does                                                                                                | What is protected                                                                                          |
+| ------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| **Auth**      | Registration and login in CEF, bcrypt, one online session per account                                       | Password brute force (limit in Redis), login enumeration by response time, double login, registration race |
+| **Character** | Appearance editor with preview, spawn at the saved position, cash and bank                                  | The server decides starting money and position, the appearance draft is checked against a schema           |
+| **Inventory** | 20 slots with stacks, drag & drop, use, drop, give to a nearby player                                       | Duplication with parallel requests, deadlock on opposite transfers, partial transfer                       |
+| **Job**       | Courier: an order and a scooter at the pickup point, three addresses, payment at the end                    | The client only reports "I am in place"; the server computes distance, minimum time per leg and the amount |
+| **Bank**      | ATMs, deposit, withdrawal, transfers by name (including offline), history                                   | Two simultaneous transfers, going negative, half a transfer, money "from nowhere"                          |
+| **Admin**     | `/tp`, `/kick`, `/jail`, `/unjail` (level 1), `/veh`, `/ban` (2), `/givemoney` (3)                          | An audit of every action; money, ban and term are written in one transaction with the audit                |
+| **Jail**      | The term runs only online, an escape returns the player to the cell                                         | Reconnecting does not reset the term, the timer cannot be sped up                                          |
+| **Anticheat** | Teleport, speedhack, health above the maximum, reconciling the money journal with balances, abnormal income | Alerts in the database and to online admins, auto-kick only for impossible values                          |
 
-| Система       | Что умеет                                                                                       | Что защищено                                                                                        |
-| ------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| **Auth**      | Регистрация и вход в CEF, bcrypt, один онлайн на аккаунт                                        | Перебор паролей (лимит в Redis), перебор логинов по времени ответа, двойной вход, гонка регистрации |
-| **Character** | Редактор внешности с предпросмотром, спавн на сохранённой позиции, наличные и банк              | Стартовые деньги и позицию решает сервер, черновик внешности проверяется по схеме                   |
-| **Inventory** | 20 слотов со стопками, drag & drop, использовать, выбросить, передать игроку рядом              | Дюп при параллельных запросах, deadlock при встречных передачах, частичная передача                 |
-| **Job**       | Курьер: заказ и скутер у точки выдачи, три адреса, оплата в конце                               | Клиент сообщает только «я на месте»; дистанцию, минимальное время на участок и сумму считает сервер |
-| **Bank**      | Банкоматы, пополнение, снятие, переводы по имени (в том числе офлайн), история                  | Два перевода одновременно, уход в минус, половина перевода, деньги «из ниоткуда»                    |
-| **Admin**     | `/tp`, `/kick`, `/jail`, `/unjail` (уровень 1), `/veh`, `/ban` (2), `/givemoney` (3)            | Аудит каждого действия; деньги, бан и срок пишутся в одной транзакции с аудитом                     |
-| **Jail**      | Срок идёт только онлайн, побег возвращает в камеру                                              | Перезаход не сбрасывает срок, таймер не ускорить                                                    |
-| **Anticheat** | Телепорт, спидхак, здоровье выше максимума, сверка журнала денег с балансами, аномальные доходы | Алерты в БД и админам онлайн, автокик только за невозможные значения                                |
+## Screens
 
-## Экраны
+The interface is Vue 3 in CEF. The screenshots were taken in a browser (`npm run dev:cef`); in the game the screens lie over the scene with a transparent background.
 
-Интерфейс — Vue 3 в CEF. Скриншоты сняты в браузере (`npm run dev:cef`); в игре экраны лежат поверх сцены с прозрачным фоном.
+| Login and registration                  | Character editor                             |
+| --------------------------------------- | -------------------------------------------- |
+| ![Login](docs/images/auth.png)          | ![Character editor](docs/images/creator.png) |
+| **Inventory (drag & drop)**             | **Bank and transaction history**             |
+| ![Inventory](docs/images/inventory.png) | ![Bank](docs/images/bank.png)                |
 
-| Вход и регистрация                      | Редактор персонажа                             |
-| --------------------------------------- | ---------------------------------------------- |
-| ![Вход](docs/images/auth.png)           | ![Редактор персонажа](docs/images/creator.png) |
-| **Инвентарь (drag & drop)**             | **Банк и история операций**                    |
-| ![Инвентарь](docs/images/inventory.png) | ![Банк](docs/images/bank.png)                  |
-
-<!-- Игровые GIF: положить в docs/images/ и раскомментировать.
-![Вход и создание персонажа](docs/images/gameplay-login.gif)
-![Работа курьера](docs/images/gameplay-courier.gif)
-![Передача предмета и банк](docs/images/gameplay-economy.gif)
+<!-- Gameplay GIFs: put them in docs/images/ and uncomment.
+![Login and character creation](docs/images/gameplay-login.gif)
+![Courier job](docs/images/gameplay-courier.gif)
+![Item transfer and bank](docs/images/gameplay-economy.gif)
 -->
 
-## Архитектура
+## Architecture
 
-[Технический кейс экосистемы](docs/ecosystem-case.md) описывает границы прав панели, обмен с Discord, транзакции экономики и условия нагрузочного эксперимента.
+The [ecosystem technical case](docs/ecosystem-case.md) (in Russian) describes the panel's permission boundaries, the exchange with Discord, the economy transactions and the conditions of the load experiment.
 
 ```mermaid
 flowchart TB
-  subgraph Player["Компьютер игрока (не доверяем)"]
-    CEF["CEF · Vue 3<br/>экраны"]
-    Client["client_packages<br/>камеры, клавиши, мост к CEF"]
+  subgraph Player["Player's computer (not trusted)"]
+    CEF["CEF · Vue 3<br/>screens"]
+    Client["client_packages<br/>cameras, keys, bridge to CEF"]
     CEF <-->|"mp.trigger / browser.call"| Client
   end
 
-  subgraph Server["Игровой сервер · packages/core"]
-    Remote["core/remote.ts<br/>rate limit + проверка аргументов"]
-    Events["modules/*/*.events.ts<br/>связка с mp"]
-    Services["modules/*/*.service.ts<br/>бизнес-логика без mp"]
-    Repos["modules/*/*.repository.ts<br/>SQL через Kysely"]
-    Timers["таймеры: античит 1 с,<br/>тюрьма 1 с, сохранение 5 мин"]
+  subgraph Server["Game server · packages/core"]
+    Remote["core/remote.ts<br/>rate limit + argument checks"]
+    Events["modules/*/*.events.ts<br/>glue to mp"]
+    Services["modules/*/*.service.ts<br/>business logic without mp"]
+    Repos["modules/*/*.repository.ts<br/>SQL through Kysely"]
+    Timers["timers: anticheat 1 s,<br/>jail 1 s, save 5 min"]
     Remote --> Events --> Services --> Repos
     Timers --> Services
   end
@@ -98,56 +89,56 @@ flowchart TB
   Client -->|"callRemote"| Remote
   Events -->|"player.call"| Client
   Repos --> DB[("MariaDB")]
-  Services -->|"лимит попыток входа"| Redis[("Redis")]
+  Services -->|"login attempt limit"| Redis[("Redis")]
   Services -->|"report, alert, admin, link"| MQ{{"RabbitMQ"}}
   MQ -->|"report.reply, link.confirmed"| Services
-  MQ <--> Bot["Discord-бот<br/>ragemp-discord-bridge"]
+  MQ <--> Bot["Discord bot<br/>ragemp-discord-bridge"]
 ```
 
-**Правила слоёв:**
+**Layer rules:**
 
-- **`*.events.ts`** — единственное место, где есть `mp`. Читает серверное состояние игрока (позицию, сессию), вызывает сервис и отправляет результат клиенту. Все события клиента регистрируются только через `onRemote()`, поэтому забыть лимит или проверку аргументов невозможно.
-- **`*.service.ts`** — правила игры. Не знает про `mp` и SQL: зависимости приходят в конструктор как маленькие интерфейсы (`AccountStore`, `InventoryStore`…), время и случайность тоже. Поэтому логика тестируется без игры и без базы.
-- **`*.repository.ts`** — SQL. Транзакции, блокировки и уникальные индексы живут здесь.
-- **`index.ts`** — composition root: создаёт всё явно и передаёт зависимости. DI-контейнера нет. Модули связаны вызовами функций, а не событиями: серверные события RAGE MP можно вызвать и с клиента.
+- **`*.events.ts`** is the only place where `mp` exists. It reads the player's server-side state (position, session), calls the service and sends the result to the client. All client events are registered only through `onRemote()`, so forgetting the limit or the argument check is impossible.
+- **`*.service.ts`** holds the game rules. It knows nothing about `mp` or SQL: dependencies come into the constructor as small interfaces (`AccountStore`, `InventoryStore`, ...), and so do time and randomness. So the logic is tested without the game and without a database.
+- **`*.repository.ts`** is SQL. Transactions, locks and unique indexes live here.
+- **`index.ts`** is the composition root: it creates everything explicitly and passes the dependencies. There is no DI container. Modules are connected by function calls, not by events: RAGE MP server events can also be triggered from the client.
 
-### Связь с Discord
+### Discord integration
 
-Сервер обменивается сообщениями с Discord-ботом ([ragemp-discord-bridge](https://github.com/ChevvyOkK/ragemp-discord-bridge)) через RabbitMQ. Контракт сообщений лежит в репозитории бота.
+The server exchanges messages with the Discord bot ([ragemp-discord-bridge](https://github.com/ChevvyOkK/ragemp-discord-bridge)) through RabbitMQ. The message contract is in the bot's repository.
 
-| Направление | Сообщения                                                                                                                                        |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Игра → бот  | `report.created` (`/report`), `alert.raised` (античит), `admin.action` (команды админов), `link.requested` (`/link`), `report.reply_undelivered` |
-| Бот → игра  | `report.reply`, `report.closed`, `link.confirmed`                                                                                                |
+| Direction  | Messages                                                                                                                                          |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Game → bot | `report.created` (`/report`), `alert.raised` (anticheat), `admin.action` (admin commands), `link.requested` (`/link`), `report.reply_undelivered` |
+| Bot → game | `report.reply`, `report.closed`, `link.confirmed`                                                                                                 |
 
-- Модуль [`modules/bridge/`](src/server/modules/bridge/): сообщения собираются и проверяются чистыми функциями, подключение с переподключением и confirm-каналом вынесено в `bridge.connection.ts`.
-- Игра работает и без бота: если `AMQP_URL` не задан, мост выключен; если RabbitMQ недоступен, публикация возвращает `false` и не влияет на игру.
-- Доставка «хотя бы один раз»: обработчики идемпотентны, невалидные сообщения уходят в `dead-letters`. Что именно бот может сделать в игре, описано в [docs/security.md](docs/security.md).
+- The module [`modules/bridge/`](src/server/modules/bridge/): messages are built and validated by pure functions, and the connection with reconnect and a confirm channel is in `bridge.connection.ts`.
+- The game works without the bot: if `AMQP_URL` is not set, the bridge is off; if RabbitMQ is unavailable, publishing returns `false` and does not affect the game.
+- At-least-once delivery: the handlers are idempotent, and invalid messages go to `dead-letters`. What exactly the bot can do in the game is described in [docs/security.md](docs/security.md) (in Russian).
 
 <details>
-<summary>Схема БД (ER-диаграмма)</summary>
+<summary>Database schema (ER diagram)</summary>
 
 ```mermaid
 erDiagram
-  accounts ||--o| characters : "один персонаж"
+  accounts ||--o| characters : "one character"
   accounts ||--o{ bans : ""
-  accounts ||--o{ admin_audit : "действия админа"
-  characters ||--o{ inventory_items : "слоты"
-  characters ||--o{ money_transactions : "журнал денег"
-  characters ||--o{ jail_sentences : "сроки"
+  accounts ||--o{ admin_audit : "admin actions"
+  characters ||--o{ inventory_items : "slots"
+  characters ||--o{ money_transactions : "money journal"
+  characters ||--o{ jail_sentences : "terms"
   characters ||--o{ anticheat_alerts : ""
 
   accounts {
     int id PK
-    varchar login UK "регистронезависимый"
-    varchar discord_tag "после /link"
+    varchar login UK "case-insensitive"
+    varchar discord_tag "after /link"
     char password_hash "bcrypt"
     tinyint admin_level
   }
   characters {
     int id PK
     int account_id FK,UK
-    varchar first_name "UK вместе с last_name"
+    varchar first_name "UK together with last_name"
     varchar last_name
     int cash "UNSIGNED"
     int bank "UNSIGNED"
@@ -164,7 +155,7 @@ erDiagram
     int id PK
     int character_id FK
     enum kind "cash | bank"
-    int amount "со знаком"
+    int amount "signed"
     int balance_after
     varchar reason
     int counterparty_character_id FK
@@ -173,7 +164,7 @@ erDiagram
     int id PK
     int account_id FK
     varchar reason
-    datetime expires_at "NULL = навсегда"
+    datetime expires_at "NULL = permanent"
   }
   admin_audit {
     int id PK
@@ -186,7 +177,7 @@ erDiagram
     int id PK
     int character_id FK
     int remaining_seconds
-    datetime released_at "NULL = активен"
+    datetime released_at "NULL = active"
   }
   anticheat_alerts {
     int id PK
@@ -198,138 +189,138 @@ erDiagram
 
 </details>
 
-## Ключевые решения и защита
+## Key decisions and protection
 
-### Почему Kysely, а не ORM или сырой SQL
+### Why Kysely, not an ORM or raw SQL
 
-Нужен контроль над SQL: `SELECT ... FOR UPDATE`, условные `UPDATE ... WHERE bank >= ?`, порядок блокировок, уровень изоляции. ORM прячет именно это. Сырой SQL в строках не проверяется компилятором. Kysely — тонкий билдер: запрос читается как SQL, все значения уходят в базу параметрами, а имена таблиц и колонок проверяет TypeScript по схеме из `src/server/db/schema.ts`. Отчётные запросы (сверка экономики) написаны тегом `sql` Kysely — это обычный SQL без данных от игроков.
+I need control over the SQL: `SELECT ... FOR UPDATE`, conditional `UPDATE ... WHERE bank >= ?`, lock order, isolation level. An ORM hides exactly that. Raw SQL in strings is not checked by the compiler. Kysely is a thin builder: a query reads like SQL, all values go to the database as parameters, and table and column names are checked by TypeScript against the schema in `src/server/db/schema.ts`. Reporting queries (economy reconciliation) are written with the Kysely `sql` tag; this is plain SQL with no player data.
 
-### Транзакции и блокировки
+### Transactions and locks
 
-- **Один замок на персонажа.** Любая операция с деньгами или инвентарём начинается с `SELECT id FROM characters WHERE id IN (...) ORDER BY id FOR UPDATE`. Строка персонажа служит мьютексом для всего, чем он владеет: пустой слот — это отсутствие строки, а её не заблокировать.
-- **Всегда по возрастанию id.** Встречные передачи A→B и B→A ждут друг друга, а не попадают в deadlock.
-- **READ COMMITTED для инвентаря.** В REPEATABLE READ поиск с `FOR UPDATE` ставит gap-локи, и передачи между несвязанными игроками могли бы блокировать друг друга на границе их инвентарей.
-- **Проверка и изменение одним оператором.** `UPDATE characters SET bank = bank - ? WHERE id = ? AND bank >= ?`: между «хватает ли денег» и «списать» нечему вклиниться.
-- **Уникальность — индексами, а не `SELECT` перед `INSERT`.** Логин, имя персонажа, «один персонаж на аккаунт»: ловим `ER_DUP_ENTRY` и различаем ошибки по имени индекса.
+- **One lock per character.** Any operation on money or inventory starts with `SELECT id FROM characters WHERE id IN (...) ORDER BY id FOR UPDATE`. The character row acts as a mutex for everything the character owns: an empty slot is the absence of a row, and a missing row cannot be locked.
+- **Always in ascending id order.** Opposite transfers A→B and B→A wait for each other instead of hitting a deadlock.
+- **READ COMMITTED for inventory.** In REPEATABLE READ a search with `FOR UPDATE` takes gap locks, and transfers between unrelated players could block each other at the border of their inventories.
+- **Check and change in one statement.** `UPDATE characters SET bank = bank - ? WHERE id = ? AND bank >= ?`: nothing can slip in between "is there enough money" and "deduct".
+- **Uniqueness by indexes, not by a `SELECT` before `INSERT`.** Login, character name, "one character per account": we catch `ER_DUP_ENTRY` and tell the errors apart by index name.
 
-### Журнал денег
+### Money journal
 
-Баланс отвечает на вопрос «сколько», журнал `money_transactions` — на вопрос «откуда». Изменить деньги можно только через `changeMoney()`, а она в той же транзакции пишет строку с причиной и второй стороной. Поэтому сумма журнала всегда равна балансу, античит регулярно это сверяет, и любой доллар прослеживается до источника. Периодическое сохранение позиции деньги не трогает: иначе устаревший баланс из памяти перезаписал бы свежую транзакцию (lost update).
+The balance answers "how much", the `money_transactions` journal answers "where from". Money can only be changed through `changeMoney()`, and in the same transaction it writes a row with the reason and the counterparty. So the sum of the journal always equals the balance, the anticheat checks this regularly, and any dollar is traceable to its source. The periodic position save does not touch money: otherwise a stale in-memory balance would overwrite a fresh transaction (a lost update).
 
-### Защита от читов
+### Cheat protection
 
-Три уровня, подробно — в [docs/security.md](docs/security.md):
+Three levels, in detail in [docs/security.md](docs/security.md) (in Russian):
 
-1. **Вход.** `onRemote()`: лимит частоты на игрока и событие, точное число, типы и диапазоны аргументов. Невалидный вызов логируется как модифицированный клиент, причём значения не пишутся в лог — там может быть пароль.
-2. **Правила.** Сервер сам решает суммы, предметы, дистанции и время; клиент передаёт только намерение. Id персонажа всегда берётся из серверной сессии.
-3. **Наблюдение.** То, что RAGE MP синхронизирует с клиента (позиция, здоровье), сервер раз в секунду проверяет на физическую невозможность, а экономику — сверкой журнала.
+1. **Input.** `onRemote()`: a rate limit per player and event, an exact argument count, argument types and ranges. An invalid call is logged as a modified client, and the values are not written to the log, because they may contain a password.
+2. **Rules.** The server itself decides amounts, items, distances and time; the client passes only an intention. The character id always comes from the server session.
+3. **Observation.** What RAGE MP synchronizes from the client (position, health) is checked by the server once a second for physical impossibility, and the economy is checked by journal reconciliation.
 
-### Redis и память
+### Redis and memory
 
-Redis нужен там, где состояние должно пережить переподключение или рестарт и само истекать по TTL: счётчик неудачных входов (иначе перебор обходится реконнектом). Rate limit событий, сессии и активные заказы живут в `Map` процесса: игрок подключён ровно к одному процессу, проверка идёт на каждом событии, а потеря при рестарте безвредна.
+Redis is needed where state must survive a reconnect or a restart and expire by TTL on its own: the counter of failed logins (otherwise brute force bypasses the limit with a reconnect). Event rate limits, sessions and active orders live in a process `Map`: a player is connected to exactly one process, the check runs on every event, and losing them on restart is harmless.
 
-### Версия Node.js
+### Node.js version
 
-RAGE MP 1.1 встраивает свой Node, и его версия нигде не задокументирована; на форуме RAGE MP упоминается Node 14. Поэтому код рассчитан на Node 14: `target: ES2020` в TypeScript, `node14` в esbuild, `eslint-plugin-n` падает на API новее, а сервер пишет `process.version` в лог при старте. Из-за этого `kysely` зафиксирован на 0.27.6 (новее требуют Node 18–22), `ioredis` — на 5. `npm audit` сообщает об уязвимостях Kysely 0.27 в `sql.lit()` и JSON-path билдерах ([GHSA-8cpq-38p9-67gx](https://github.com/advisories/GHSA-8cpq-38p9-67gx), [GHSA-wmrf-hv6w-mr66](https://github.com/advisories/GHSA-wmrf-hv6w-mr66), [GHSA-pv5w-4p9q-p3v2](https://github.com/advisories/GHSA-pv5w-4p9q-p3v2)); эти API в проекте не используются. Как только лог покажет Node 20+, Kysely обновляется без изменений в коде.
+RAGE MP 1.1 embeds its own Node, and its version is not documented anywhere; the RAGE MP forum mentions Node 14. So the code targets Node 14: `target: ES2020` in TypeScript, `node14` in esbuild, `eslint-plugin-n` fails on newer APIs, and the server writes `process.version` to the log at startup. Because of this, `kysely` is pinned to 0.27.6 (newer versions need Node 18-22) and `ioredis` to 5. `npm audit` reports vulnerabilities of Kysely 0.27 in `sql.lit()` and the JSON-path builders ([GHSA-8cpq-38p9-67gx](https://github.com/advisories/GHSA-8cpq-38p9-67gx), [GHSA-wmrf-hv6w-mr66](https://github.com/advisories/GHSA-wmrf-hv6w-mr66), [GHSA-pv5w-4p9q-p3v2](https://github.com/advisories/GHSA-pv5w-4p9q-p3v2)); these APIs are not used in the project. As soon as the log shows Node 20+, Kysely is updated with no code changes.
 
 <details>
-<summary>Что бы я сделал иначе на highload (рассуждение, не реализация)</summary>
+<summary>What I would do differently at high load (reasoning, not an implementation)</summary>
 
-Это рассуждение, а не реализация: в проекте сознательно нет микросервисов и брокеров.
+This is reasoning, not an implementation: the project deliberately has no microservices or brokers.
 
-- **Несколько игровых серверов.** Сессии и «аккаунт уже онлайн» сейчас в памяти процесса. С несколькими серверами они переезжают в Redis с TTL и heartbeat, иначе один аккаунт зайдёт на два сервера сразу.
-- **Очередь событий.** Аудит, алерты античита и журнал денег пишутся синхронно в игровом процессе. При большой нагрузке тяжёлые неигровые записи лучше публиковать в RabbitMQ или Kafka и обрабатывать отдельными сервисами: Discord-уведомления, аналитика, веб-панель.
-- **Вынос логики в сервисы.** Экономику (банк, переводы, магазины) можно вынести в отдельный сервис с API: один источник правды для нескольких игровых серверов, сайта и доната.
-- **База.** Журнал денег и аудит растут бесконечно: партиционирование по месяцам, архивирование старых партиций, реплика для чтения под панель и аналитику. Сверку журнала заменить на сравнение с `balance_after` последней записи (одна строка на персонажа по индексу), а полную сверку гонять ночью на реплике.
-- **Шардинг.** Если одной MariaDB станет мало, шардировать по `account_id`: почти все запросы игрока касаются только его данных. Переводы между шардами — уже распределённая транзакция, поэтому это крайний шаг, а не первый.
-- **Сохранение.** Пачка `UPDATE` на тысячи персонажей раз в 5 минут — это пик нагрузки. Её можно размазать по времени (каждый персонаж в свой момент) или писать одним `INSERT ... ON DUPLICATE KEY UPDATE` на пачку.
-- **Наблюдаемость.** Метрики (Prometheus): время обработки событий, длительность транзакций, ожидание блокировок, срабатывания rate limit и античита.
+- **Several game servers.** Sessions and "account already online" are in process memory now. With several servers they move to Redis with a TTL and a heartbeat, otherwise one account could join two servers at once.
+- **An event queue.** The audit, the anticheat alerts and the money journal are written synchronously in the game process. Under heavy load the heavy non-gameplay writes are better published to RabbitMQ or Kafka and handled by separate services: Discord notifications, analytics, a web panel.
+- **Moving logic out into services.** The economy (bank, transfers, shops) can be moved into a separate service with an API: one source of truth for several game servers, a website and donations.
+- **The database.** The money journal and the audit grow without limit: partitioning by month, archiving old partitions, a read replica for the panel and analytics. Replace the journal reconciliation with a comparison against `balance_after` of the last row (one row per character by index), and run the full reconciliation at night on the replica.
+- **Sharding.** If one MariaDB becomes too small, shard by `account_id`: almost all player queries touch only that player's data. Transfers between shards are already a distributed transaction, so this is a last resort, not the first step.
+- **Saving.** A batch of `UPDATE` for thousands of characters every 5 minutes is a load peak. It can be spread over time (each character at its own moment) or written as one `INSERT ... ON DUPLICATE KEY UPDATE` per batch.
+- **Observability.** Metrics (Prometheus): event handling time, transaction duration, lock waits, rate limit and anticheat triggers.
 
 </details>
 
-## Запуск
+## Running
 
-1. Скачай серверные файлы RAGE MP по инструкции [Getting Started with Server](https://wiki.rage.mp/wiki/Getting_Started_with_Server) и положи содержимое (`ragemp-server.exe` или `ragemp-server`, `bin/`, `conf.json`) в папку `server-files/` в корне репозитория. Бинарники в git не коммитятся.
-2. Скопируй `.env.example` в `.env`.
+1. Download the RAGE MP server files following [Getting Started with Server](https://wiki.rage.mp/wiki/Getting_Started_with_Server) and put the contents (`ragemp-server.exe` or `ragemp-server`, `bin/`, `conf.json`) into the `server-files/` folder in the repository root. The binaries are not committed to git.
+2. Copy `.env.example` to `.env`.
 
 ```bash
-docker compose up -d   # MariaDB, Redis, Adminer на http://localhost:8080
+docker compose up -d   # MariaDB, Redis, Adminer at http://localhost:8080
 npm i
 npm run migrate
 npm run build
 npm run server
 ```
 
-Первого администратора назначает владелец сервера прямо в БД (например, через Adminer). Уровень применяется при следующем входе:
+The first administrator is assigned by the server owner directly in the database (for example, through Adminer). The level is applied at the next login:
 
 ```sql
-UPDATE accounts SET admin_level = 3 WHERE login = 'твой_логин';
+UPDATE accounts SET admin_level = 3 WHERE login = 'your_login';
 ```
 
-Для разработки нужен Node.js 22.12+ (Vite, Vitest, ESLint). Сам сервер работает на Node, встроенном в RAGE MP (см. «Версия Node.js» выше).
+Development needs Node.js 22.12+ (Vite, Vitest, ESLint). The server itself runs on the Node embedded in RAGE MP (see "Node.js version" above).
 
-## Тесты
+## Tests
 
-| Команда                    | Что проверяет                                                                                                     |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `npm test`                 | 244 юнит-теста: правила сервисов, валидаторы, rate limit, мост, гонки на уровне event loop                        |
-| `npm run test:integration` | 44 теста на MariaDB, Redis и RabbitMQ (`docker compose`, база `ragemp_test`): дюп, deadlock, журнал, dead-letters |
-| `npm run lint`             | ESLint, в том числе запрет API Node новее 14 в серверном коде                                                     |
-| `npm run typecheck`        | `tsc` для сервера и клиента, `vue-tsc` для CEF                                                                    |
+| Command                    | What it checks                                                                                                                   |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `npm test`                 | 244 unit tests: service rules, validators, rate limit, the bridge, event-loop-level races                                        |
+| `npm run test:integration` | 44 tests on MariaDB, Redis and RabbitMQ (`docker compose`, database `ragemp_test`): duplication, deadlock, journal, dead-letters |
+| `npm run lint`             | ESLint, including a ban on Node APIs newer than 14 in server code                                                                |
+| `npm run typecheck`        | `tsc` for the server and the client, `vue-tsc` for CEF                                                                           |
 
-В CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) всё это идёт на каждый пуш, интеграционные тесты — на service-контейнерах MariaDB, Redis и RabbitMQ. Тестовую базу локально создаёт скрипт из `docker/mariadb/` при первом создании тома; если том был раньше, выполни `docker compose down -v`.
+In CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) all of this runs on every push, with the integration tests on MariaDB, Redis and RabbitMQ service containers. Locally, the test database is created by a script from `docker/mariadb/` when the volume is first created; if the volume already existed, run `docker compose down -v`.
 
-Примеры того, что проверяется на настоящей базе:
+Examples of what is checked on a real database:
 
-- 10 одновременных передач одного телефона → ровно одна успешна;
-- два перевода по $4000 со счёта в $5000 → ровно один успешен;
-- встречные передачи и переводы A→B и B→A → без deadlock;
-- 60 случайных параллельных передач и 30 банковских операций → сумма предметов и денег не меняется, журнал сходится с балансом;
-- деньги, добавленные ручным `UPDATE` в обход журнала → сверка их находит;
-- сбой записи аудита у `/givemoney` → деньги откатываются вместе с ним.
+- 10 simultaneous transfers of one phone: exactly one succeeds;
+- two transfers of $4000 from an account with $5000: exactly one succeeds;
+- opposite item transfers and bank transfers A→B and B→A: no deadlock;
+- 60 random parallel item transfers and 30 bank operations: the total of items and money does not change, and the journal matches the balance;
+- money added by a manual `UPDATE` that bypasses the journal: the reconciliation finds it;
+- an audit write failure in `/givemoney`: the money is rolled back with it.
 
-## Структура проекта
+## Project layout
 
 <details>
-<summary>Структура папок</summary>
+<summary>Folder structure</summary>
 
 ```
 src/
   server/
-    core/          config, logger, db, redis, rate limit, onRemote, валидаторы
-    db/            схема Kysely, миграции, раннер миграций
+    core/          config, logger, db, redis, rate limit, onRemote, validators
+    db/            Kysely schema, migrations, migration runner
     modules/
-      auth/        вход, регистрация, лимит попыток в Redis
-      character/   персонаж, сохранение, money.ts — единственный способ изменить баланс
-      inventory/   слоты, передача, drag & drop
-      jobs/        курьер
-      bank/        банкоматы, переводы, история
-      admin/       команды, аудит, баны
-      jail/        сроки, таймер, побег
-      anticheat/   замеры, сверка экономики, алерты
-      bridge/      связь с Discord-ботом через RabbitMQ
-  client/          клиентские скрипты RAGE MP
-  cef/             Vue-приложение
-  shared/          имена событий, типы и правила, общие для сервера, клиента и UI
+      auth/        login, registration, attempt limit in Redis
+      character/   character, saving, money.ts: the only way to change a balance
+      inventory/   slots, transfer, drag & drop
+      jobs/        courier
+      bank/        ATMs, transfers, history
+      admin/       commands, audit, bans
+      jail/        terms, timer, escape
+      anticheat/   measurements, economy reconciliation, alerts
+      bridge/      link to the Discord bot through RabbitMQ
+  client/          RAGE MP client scripts
+  cef/             Vue application
+  shared/          event names, types and rules shared by the server, the client and the UI
 tests/
-  server/          юнит-тесты сервисов и валидаторов
-  integration/     тесты на MariaDB и Redis: гонки, транзакции, индексы
+  server/          unit tests of services and validators
+  integration/     tests on MariaDB and Redis: races, transactions, indexes
 docs/              security.md, interview-notes.md
 ```
 
 </details>
 
-## Документация
+## Documentation
 
-- [docs/security.md](docs/security.md) — какие векторы читов закрыты, как именно, и известные ограничения.
-- [docs/interview-notes.md](docs/interview-notes.md) — по 7 вопросов к каждой фазе разработки с ответами: event loop, транзакции, индексы, гонки, недоверие к клиенту.
+- [docs/security.md](docs/security.md) (in Russian): which cheat vectors are closed, how exactly, and the known limitations.
+- [docs/interview-notes.md](docs/interview-notes.md) (in Russian): 7 questions for each development phase with answers: event loop, transactions, indexes, races, distrust of the client.
 
-## Связанные проекты
+## Related projects
 
-- [ragemp-discord-bridge](https://github.com/ChevvyOkK/ragemp-discord-bridge): Discord-бот, второй конец RabbitMQ-моста (репорты, ленты, привязка).
-- [fivem-rp-economy](https://github.com/ChevvyOkK/fivem-rp-economy): та же идея защиты экономики (транзакции, журнал, тесты на MariaDB) для FiveM.
-- [menyoo-map-converter](https://github.com/ChevvyOkK/menyoo-map-converter): превращает карты Menyoo в код для RAGE MP и FiveM.
+- [ragemp-discord-bridge](https://github.com/ChevvyOkK/ragemp-discord-bridge): the Discord bot, the other end of the RabbitMQ bridge (reports, feeds, linking).
+- [fivem-rp-economy](https://github.com/ChevvyOkK/fivem-rp-economy): the same economy protection idea (transactions, journal, tests on MariaDB) for FiveM.
+- [menyoo-map-converter](https://github.com/ChevvyOkK/menyoo-map-converter): turns Menyoo maps into code for RAGE MP and FiveM.
 
-## Лицензия
+## License
 
 [MIT](LICENSE)
